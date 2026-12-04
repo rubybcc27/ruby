@@ -1,0 +1,974 @@
+/* Ruby House – Inter House Sports Meet 2027 manager
+   Works in two modes:
+   - DEMO: no backend, data kept in this browser only (localStorage)
+   - LIVE: Supabase backend (free) with role logins; see supabase-setup.sql */
+{
+'use strict';
+const CFG = window.RUBY_CONFIG || {};
+const LIVE = !!(CFG.supabaseUrl && CFG.supabaseAnonKey && window.supabase && window.supabase.createClient);
+const sb = LIVE ? window.supabase.createClient(CFG.supabaseUrl, CFG.supabaseAnonKey) : null;
+const IN_FRAME = (() => { try { return window.self !== window.top; } catch (e) { return true; } })();
+
+/* ---------------- helpers ---------------- */
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const ico = (id, cls = 'ico') => `<svg class="${cls}"><use href="#i-${id}"/></svg>`;
+const nowIso = () => new Date().toISOString();
+const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+function toast(msg, ms = 2600) { const t = document.createElement('div'); t.className = 'toast'; t.textContent = msg; document.body.appendChild(t); setTimeout(() => t.remove(), ms); }
+function fmtDate(iso) { if (!iso) return ''; const d = new Date(iso); if (isNaN(d)) return ''; return d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }); }
+function dobShow(dob) { if (!dob) return ''; const [y, m, d] = dob.split('-'); return `${d}/${m}/${y}`; }
+
+/* ---------------- sports data (from the meet documents) ---------------- */
+const EV = {
+  T1: { ta: '60மீ', en: '60m', k: 'track' }, T9: { ta: '80மீ', en: '80m', k: 'track' }, T2: { ta: '100மீ', en: '100m', k: 'track' },
+  T3: { ta: '200மீ', en: '200m', k: 'track' }, T4: { ta: '400மீ', en: '400m', k: 'track' }, T5: { ta: '800மீ', en: '800m', k: 'track' },
+  T6: { ta: '1500மீ', en: '1500m', k: 'track' }, T7: { ta: '3000மீ', en: '3000m', k: 'track' }, T8: { ta: '5000மீ', en: '5000m', k: 'track' },
+  F1: { ta: 'நீளம் பாய்தல்', en: 'Long Jump', k: 'field' }, F2: { ta: 'உயரம் பாய்தல்', en: 'High Jump', k: 'field' },
+  F3: { ta: 'முப்பாய்ச்சல்', en: 'Triple Jump', k: 'field' }, F4: { ta: 'பரிதிவட்டம் எறிதல்', en: 'Discus', k: 'field' },
+  F5: { ta: 'ஈட்டி எறிதல்', en: 'Javelin', k: 'field' }, F6: { ta: 'குண்டு போடுதல்', en: 'Shot Put', k: 'field' },
+  R0: { ta: 'அஞ்சலோட்டம் 4×50மீ', en: '4×50m Relay', k: 'relay' }, R1: { ta: 'அஞ்சலோட்டம் 4×100மீ', en: '4×100m Relay', k: 'relay' },
+  R3: { ta: 'அஞ்சலோட்டம் 4×200மீ', en: '4×200m Relay', k: 'relay' }, R2: { ta: 'அஞ்சலோட்டம் 4×400மீ', en: '4×400m Relay', k: 'relay' },
+  R4: { ta: '', en: 'Medley Relay (100-200-400-100)', k: 'relay' },
+  R5: { ta: '', en: 'Medley Relay (100-100-400-100)', k: 'relay' },
+  RR: { ta: 'வீதி ஓட்டம் 8 KM', en: '8 KM Road Race', k: 'road' }
+};
+Object.values(EV).forEach(v => { v.ta = v.en; });
+const EV_ORDER = ['T1', 'T9', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'T8', 'F1', 'F2', 'F3', 'F4', 'F5', 'F6', 'R0', 'R1', 'R3', 'R2', 'R4', 'R5', 'RR'];
+const AGES = ['U12', 'U14', 'U16', 'U18', 'U20'];
+const GEN = { B: 'ஆண்கள் (Boys)', G: 'பெண்கள் (Girls)' };
+const GEN_S = { B: 'Boys', G: 'Girls' };
+const DEF_MATRIX = {
+  'U12|B': ['T1', 'T2', 'F2', 'F1', 'R0'], 'U12|G': ['T1', 'T2', 'F2', 'F1', 'R0'],
+  'U14|B': ['T1', 'T2', 'F2', 'F1', 'F6', 'R1'], 'U14|G': ['T1', 'T2', 'F2', 'F1', 'F6', 'R1'],
+  'U16|B': ['T2', 'T3', 'T4', 'T5', 'R1', 'R2', 'F1', 'F2', 'F6', 'F4', 'F5', 'RR'],
+  'U16|G': ['T1', 'T9', 'T2', 'T3', 'T4', 'T5', 'R1', 'R2', 'F1', 'F6', 'F4', 'F5'],
+  'U18|B': ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'R1', 'R2', 'R4', 'F1', 'F3', 'F2', 'F6', 'F4', 'F5', 'RR'],
+  'U18|G': ['T2', 'T3', 'T4', 'T5', 'R1', 'R2', 'R5', 'F1', 'F6', 'F4', 'F5'],
+  'U20|B': ['T2', 'T3', 'T4', 'T5', 'T6', 'T8', 'R1', 'R2', 'R5', 'F1', 'F2', 'F3', 'F6', 'F4', 'F5', 'RR'],
+  'U20|G': ['T1', 'T9', 'T2', 'T3', 'T4', 'R1', 'R2', 'R4', 'F1', 'F6', 'F4', 'F5']
+};
+const GAMES = {
+  G1: { ta: 'கிரிக்கெட்', en: 'Cricket', c: '#1d7a46' }, G2: { ta: 'உதைபந்தாட்டம்', en: 'Football', c: '#0f6e8c' },
+  G3: { ta: 'எல்லே', en: 'Elle', c: '#b4531a' }, G4: { ta: 'வலைப்பந்தாட்டம்', en: 'Netball', c: '#a0185a' },
+  G5: { ta: 'கரம்', en: 'Carrom', c: '#6a3d9a' }, G6: { ta: 'பூப்பந்தாட்டம்', en: 'Badminton', c: '#0e8a7b' },
+  G7: { ta: 'கபடி', en: 'Kabaddi', c: '#8c2d19' }, G8: { ta: 'கரப்பந்தாட்டம்', en: 'Volleyball', c: '#2f4fb3' }
+};
+Object.values(GAMES).forEach(g => { g.ta = g.en; });
+const DUTIES = {
+  D1: 'March Past', D2: 'Decoration', D3: 'Cheering', D4: 'First Aid', D5: 'Media',
+  D6: 'Food & Refreshments', D7: 'Equipment', D8: 'Results & Records', D9: 'Discipline'
+};
+const AGE_BY_YEAR = { 2016: 'U12', 2017: 'U12', 2014: 'U14', 2015: 'U14', 2012: 'U16', 2013: 'U16', 2010: 'U18', 2011: 'U18', 2008: 'U20', 2009: 'U20' };
+const DEF = {
+  meet: { title: 'Inter House Sports Meet 2027', date: '', venue: 'School Premises' },
+  points: { ind: [5, 3, 2, 1], relay: [10, 6, 4, 2], game: [10, 6, 4, 2] },
+  maxInd: 3,
+  squad: { G1: 12, G2: 12, G3: 12, G4: 10, G5: 4, G6: 7, G7: 10, G8: 10 },
+  gameGen: { G1: 'B', G2: 'B', G3: 'BG', G4: 'G', G5: 'BG', G6: 'BG', G7: 'B', G8: 'BG' },
+  matrix: DEF_MATRIX, rrGirls: false, minSel: 4, maxSel: 8, publishNumbers: false, startNo: 101,
+  march: { lead: '', rows: [Array(8).fill(''), Array(8).fill(''), Array(8).fill('')] }
+};
+const ROLE_TA = { admin: 'Admin', teacher: 'Teacher', leader: 'A/L Senior Leader' };
+
+/* ---------------- state ---------------- */
+const S = {
+  role: null, email: '',
+  db: { students: {}, priv: {}, interests: {}, trials: {}, entries: {}, squads: {}, results: {}, news: {}, settings: {}, log: [] },
+  me: null, // portal data for an index number
+  board: null, // public news/results
+  sel: { ag: 'U14', g: 'B', ev: null, q: '' }, team: { game: 'G1', g: 'B', ag: 'OPEN' }, stu: { q: '', grade: '', g: '', ag: '', only: '' },
+  res: { tab: 'rec', ag: 'U14', g: 'B', ev: '' }
+};
+const set = k => (S.db.settings[k] !== undefined ? S.db.settings[k] : DEF[k]);
+const isStaff = () => !!S.role;
+const can = what => {
+  const r = S.role;
+  if (!r) return false;
+  if (r === 'admin') return true;
+  const T = { teacher: ['students', 'private', 'select', 'teams', 'march', 'numbers', 'results', 'official', 'news', 'contacts'], leader: ['select', 'teams', 'march', 'results'] };
+  return (T[r] || []).includes(what);
+};
+
+/* ---------------- age group ---------------- */
+function ageOf(s) {
+  if (!s) return { ag: '', est: false };
+  let y = s.dob ? +s.dob.slice(0, 4) : 0, est = false, bad = false;
+  if (y && (y > 2021 || y < 2000)) { bad = true; y = 0; }
+  if (!y) { y = 2021 - (+s.grade || 0); est = true; }
+  let ag = AGE_BY_YEAR[y];
+  if (!ag) ag = y > 2017 ? 'YOUNG' : 'OVER';
+  return { ag, est, bad };
+}
+const agLabel = a => a === 'YOUNG' ? '12-க்கு கீழ் (Too young)' : a === 'OVER' ? 'வயது அதிகம் (Over age)' : a;
+const evKey = (ag, g, c) => `${ag}|${g}|${c}`;
+const evParse = k => { const [ag, g, c] = String(k).split('|'); return { ag, g, c }; };
+function evName(c) { const e = EV[c] || GAMES[c]; return e ? `${e.ta}` : c; }
+function evFull(k) { const { ag, g, c } = evParse(k); if (ag === 'G') { const [gg, a2, gc] = [g, c, String(k).split('|')[3]]; return `${GAMES[gc]?.ta || gc} · ${a2 === 'OPEN' ? 'Open' : a2} ${GEN_S[gg]}`; } return `${evName(c)} · ${ag} ${GEN_S[g]}`; }
+function matrix() { return set('matrix') || DEF_MATRIX; }
+function eventsFor(ag, g) {
+  let list = (matrix()[`${ag}|${g}`] || []).slice();
+  if (g === 'G' && set('rrGirls') && ['U16', 'U18', 'U20'].includes(ag) && !list.includes('RR')) list.push('RR');
+  if (g === 'G' && !set('rrGirls')) list = list.filter(c => c !== 'RR');
+  return EV_ORDER.filter(c => list.includes(c));
+}
+const isRelay = c => EV[c]?.k === 'relay';
+const slotsFor = c => isRelay(c) ? ['L1', 'L2', 'L3', 'L4', 'R1', 'R2'] : Array.from({ length: Math.max(1, +set('maxSel') || 8) }, (_, i) => 'S' + (i + 1));
+const slotEn = sl => /^S\d+$/.test(sl) ? 'Selected' : ({ E1: 'Entrant 1', E2: 'Entrant 2', R: 'Reserve', L1: 'Runner 1', L2: 'Runner 2', L3: 'Runner 3', L4: 'Runner 4', R1: 'Reserve 1', R2: 'Reserve 2' }[sl] || sl);
+const SLOT_TA = { S1: 'தெரிவு 1', S2: 'தெரிவு 2', S3: 'தெரிவு 3', S4: 'தெரிவு 4', S5: 'தெரிவு 5', S6: 'தெரிவு 6', S7: 'தெரிவு 7', S8: 'தெரிவு 8', S9: 'தெரிவு 9', S10: 'தெரிவு 10', E1: 'Entrant 1', E2: 'Entrant 2', R: 'Reserve', L1: 'Runner 1', L2: 'Runner 2', L3: 'Runner 3', L4: 'Runner 4', R1: 'Reserve 1', R2: 'Reserve 2', E3: 'Runner 3', E4: 'Runner 4', E5: 'Runner 5', E6: 'Runner 6' };
+const gamesFor = g => Object.keys(GAMES).filter(k => (set('gameGen')[k] || 'BG').includes(g));
+
+/* ---------------- data access (shared by both modes) ---------------- */
+const stu = ix => S.db.students[ix];
+const entriesOf = ix => Object.values(S.db.entries).filter(e => e.index_no === ix);
+const squadsOf = ix => Object.values(S.db.squads).filter(e => e.index_no === ix);
+function indivCount(ix) { return entriesOf(ix).filter(e => { const { c } = evParse(e.ev); return EV[c] && ['track', 'field'].includes(EV[c].k); }).length; }
+function interestOf(ix) { return S.db.interests[ix]; }
+function phoneOf(ix) { return S.db.priv[ix]?.whatsapp || S.db.interests[ix]?.whatsapp || ''; }
+function athletes() {
+  const set1 = new Set([...Object.values(S.db.entries).map(e => e.index_no), ...Object.values(S.db.squads).map(e => e.index_no)]);
+  const m = set('march'); [m.lead, ...m.rows.flat()].forEach(x => x && set1.add(x));
+  return [...set1].map(stu).filter(Boolean);
+}
+
+/* ---------------- storage: demo ---------------- */
+const DKEY = 'ruby_house_2027_v1';
+function demoSeed() {
+  const db = { students: {}, priv: {}, interests: {}, trials: {}, entries: {}, squads: {}, results: {}, news: {}, settings: {}, log: [] };
+  (window.DEMO_ROSTER || []).forEach(r => { db.students[r.index_no] = { index_no: r.index_no, name: r.name, cls: r.cls, grade: r.grade, gender: r.gender, dob: r.dob || null, comp_no: '' }; });
+  const id = 'n1';
+  db.news[id] = { id, title: 'Ruby House app தொடங்கியது!', body: 'உங்கள் சுட்டெண்ணை இட்டு, விருப்பப் படிவத்தை நிரப்புங்கள். தெரிவுப் போட்டி நேரங்கள் இங்கே அறிவிக்கப்படும்.', at: nowIso(), pinned: true };
+  return db;
+}
+function demoLoad() {
+  try {
+    const d = JSON.parse(localStorage.getItem(DKEY));
+    if (d && d.students) {
+      const byEv = {}; Object.values(d.entries || {}).forEach(e => { const c = evParse(e.ev).c; if (EV[c] && !isRelay(c) && !/^S\d+$/.test(e.slot)) (byEv[e.ev] = byEv[e.ev] || []).push(e); });
+      Object.entries(byEv).forEach(([k, l]) => { l.forEach(e => delete d.entries[e.id]); let n = Object.values(d.entries).filter(e => e.ev === k).length; l.forEach(e => { n++; const id = k + '#S' + n; d.entries[id] = { ...e, id, slot: 'S' + n }; }); });
+      return d;
+    }
+  } catch (e) { }
+  return demoSeed();
+}
+function demoSave() { try { localStorage.setItem(DKEY, JSON.stringify(S.db)); } catch (e) { toast('இந்த browser-இல் save செய்ய முடியவில்லை'); } }
+
+/* ---------------- storage: live (Supabase) ---------------- */
+const TBL = { students: ['students', 'index_no'], priv: ['student_private', 'index_no'], interests: ['interests', 'index_no'], trials: ['trials', 'id'], entries: ['entries', 'id'], squads: ['squads', 'id'], results: ['results', 'id'], news: ['news', 'id'], settings: ['settings', 'key'] };
+async function fetchAll(t) {
+  let out = [], from = 0; const step = 1000;
+  for (; ;) { const { data, error } = await sb.from(t).select('*').range(from, from + step - 1); if (error) throw error; out = out.concat(data || []); if (!data || data.length < step) break; from += step; }
+  return out;
+}
+async function liveLoad() {
+  const db = { students: {}, priv: {}, interests: {}, trials: {}, entries: {}, squads: {}, results: {}, news: {}, settings: {}, log: [] };
+  for (const k of ['students', 'trials', 'entries', 'squads', 'results', 'news', 'settings']) {
+    const [t, pk] = TBL[k]; const rows = await fetchAll(t);
+    rows.forEach(r => { if (k === 'settings') db.settings[r.key] = r.value; else db[k][r[pk]] = r; });
+  }
+  if (can('private')) {
+    (await fetchAll('student_private')).forEach(r => db.priv[r.index_no] = r);
+    (await fetchAll('interests')).forEach(r => db.interests[r.index_no] = r);
+    if (S.role === 'admin') { const { data } = await sb.from('activity_log').select('*').order('at', { ascending: false }).limit(150); db.log = data || []; }
+  } else {
+    const { data } = await sb.rpc('interest_flags'); (data || []).forEach(r => db.interests[r.index_no] = r);
+  }
+  S.db = db;
+}
+async function put(k, row) {
+  if (LIVE) { const [t] = TBL[k]; const { error } = await sb.from(t).upsert(k === 'settings' ? { key: row.key, value: row.value } : row); if (error) { toast('Save பிழை: ' + error.message, 4000); throw error; } }
+  if (k === 'settings') S.db.settings[row.key] = row.value; else S.db[k][row[TBL[k][1]]] = row;
+  if (!LIVE) { logDemo(`${k} save ${row[TBL[k][1]]}`); demoSave(); }
+}
+async function del(k, id) {
+  if (LIVE) { const [t, pk] = TBL[k]; const { error } = await sb.from(t).delete().eq(pk, id); if (error) { toast('Delete பிழை: ' + error.message, 4000); throw error; } }
+  delete S.db[k][id];
+  if (!LIVE) { logDemo(`${k} delete ${id}`); demoSave(); }
+}
+const putSetting = (key, value) => put('settings', { key, value });
+function logDemo(what) { S.db.log.unshift({ at: nowIso(), who: S.role || 'student', what }); S.db.log = S.db.log.slice(0, 300); }
+
+/* ---------------- portal (index number) ---------------- */
+function portalFromDb(ix) {
+  const s = stu(ix); if (!s) return null;
+  const pub = set('publishNumbers');
+  return {
+    student: { index_no: s.index_no, name: s.name, cls: s.cls, grade: s.grade, gender: s.gender, dob: s.dob },
+    comp_no: pub ? (s.comp_no || '') : '', entries: entriesOf(ix).map(e => ({ ev: e.ev, slot: e.slot })),
+    squads: squadsOf(ix).map(q => ({ game: q.game, gender: q.gender, age: q.age, role: q.role })), march: set('march'), has_interest: !!S.db.interests[ix],
+    interest: S.db.interests[ix] || null
+  };
+}
+async function loadPortal(ix) {
+  ix = String(ix || '').trim();
+  if (!ix) return null;
+  if (LIVE) { const { data, error } = await sb.rpc('portal', { p_index: ix }); if (error) { toast(error.message); return null; } return data; }
+  return portalFromDb(ix);
+}
+async function loadBoard() {
+  if (LIVE) { const { data } = await sb.rpc('public_board'); S.board = data || { news: [], results: [], settings: {} }; if (S.board.settings) Object.entries(S.board.settings).forEach(([k, v]) => { if (!isStaff()) S.db.settings[k] = v; }); return; }
+  S.board = { news: Object.values(S.db.news), results: Object.values(S.db.results).filter(r => r.source === 'official') };
+}
+async function submitInterest(ix, data) {
+  if (LIVE) { const { error } = await sb.rpc('submit_interest', { p_index: ix, p_data: data }); if (error) throw error; return; }
+  S.db.interests[ix] = { index_no: ix, ...data, submitted_at: nowIso() };
+  logDemo(`interest form ${ix}`); demoSave();
+}
+
+/* ---------------- points ---------------- */
+function pointsFor(r) {
+  const p = set('points'); const k = String(r.ev);
+  let arr = p.ind;
+  if (k.startsWith('G|')) arr = p.game; else { const { c } = evParse(k); if (isRelay(c)) arr = p.relay; }
+  return +(arr[(+r.place || 0) - 1] || 0);
+}
+function officialResults() { return (isStaff() ? Object.values(S.db.results) : (S.board?.results || [])).filter(r => r.source === 'official'); }
+function totals() {
+  const t = { all: 0, by: {} };
+  officialResults().forEach(r => { const pt = pointsFor(r); t.all += pt; const k = r.ev.startsWith('G|') ? 'Team Games' : evParse(r.ev).ag + ' ' + GEN_S[evParse(r.ev).g]; t.by[k] = (t.by[k] || 0) + pt; });
+  return t;
+}
+
+/* ---------------- contacts ---------------- */
+function normPhone(p) { let d = String(p || '').replace(/[^\d+]/g, ''); if (/^0\d{9}$/.test(d)) d = '+94' + d.slice(1); else if (/^94\d{9}$/.test(d)) d = '+' + d; else if (/^7\d{8}$/.test(d)) d = '+94' + d; return d; }
+function vcf(list, label) {
+  const out = list.filter(s => phoneOf(s.index_no)).map(s => ['BEGIN:VCARD', 'VERSION:3.0', `FN:Ruby ${s.name} ${s.cls}`, `N:${s.name};Ruby ${s.cls};;;`, `TEL;TYPE=CELL:${normPhone(phoneOf(s.index_no))}`, `NOTE:Ruby House ${label || ''} · Index ${s.index_no}`, 'END:VCARD'].join('\r\n'));
+  if (!out.length) { toast('இந்தப் பட்டியலில் WhatsApp இலக்கம் உள்ள மாணவர்கள் இல்லை'); return; }
+  download(`Ruby_${(label || 'contacts').replace(/[^\w]+/g, '_')}.vcf`, out.join('\r\n'), 'text/vcard');
+  toast(`${out.length} contacts – phone-இல் திறந்து ஒரே தடவையில் save செய்யலாம்`, 4000);
+}
+function csv(rows, name) {
+  const s = rows.map(r => r.map(v => { v = String(v ?? ''); return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }).join(',')).join('\r\n');
+  download(name, '﻿' + s, 'text/csv');
+}
+function download(name, text, type) {
+  if (IN_FRAME) { toast('Preview-இல் download வேலை செய்யாது; website-இல் வேலை செய்யும்', 4000); return; }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+}
+
+/* ---------------- modal ---------------- */
+function modal(html, onMount) {
+  const m = document.createElement('div'); m.className = 'modal'; m.innerHTML = `<div class="box" role="dialog" aria-modal="true">${html}</div>`;
+  m.addEventListener('click', e => { if (e.target === m || e.target.closest('[data-close]')) m.remove(); });
+  document.body.appendChild(m); onMount && onMount(m.firstElementChild, () => m.remove()); return m;
+}
+function pickStudent(filterFn, title, onPick) {
+  modal(`<h3>${esc(title)}</h3><input id="pq" placeholder="பெயர் அல்லது Index No"><div class="list" id="pl" style="max-height:55vh;overflow:auto;margin-top:8px"></div><div class="row" style="margin-top:10px"><button class="btn line" data-close type="button">மூடு</button><button class="btn ghost" id="pclr" type="button">காலியாக்கு</button></div>`, (b, close) => {
+    const draw = () => { const q = $('#pq', b).value.trim().toLowerCase(); const l = Object.values(S.db.students).filter(filterFn).filter(s => !q || s.name.toLowerCase().includes(q) || s.index_no.includes(q)).slice(0, 80); $('#pl', b).innerHTML = l.map(s => `<button type="button" class="it" style="width:100%;border:0;background:none;text-align:left" data-ix="${esc(s.index_no)}"><span class="nm">${esc(s.name)}</span><span class="muted small">${esc(s.cls)} · ${esc(s.index_no)}</span></button>`).join('') || '<div class="empty">யாரும் இல்லை</div>'; };
+    $('#pq', b).addEventListener('input', draw); draw();
+    $('#pl', b).addEventListener('click', e => { const t = e.target.closest('[data-ix]'); if (t) { close(); onPick(t.dataset.ix); } });
+    $('#pclr', b).addEventListener('click', () => { close(); onPick(''); });
+    setTimeout(() => $('#pq', b).focus(), 50);
+  });
+}
+
+/* ================= RENDER ================= */
+const app = $('#app');
+const STAFF_PAGES = [
+  ['dash', 'Dashboard', 'home'], ['students', 'Students', 'users'], ['select', 'Selection – தெரிவு', 'stop'], ['teams', 'Team Games', 'G2'], ['march', 'March Past', 'flag'],
+  ['numbers', 'Numbers', 'form'], ['results', 'Results & Points', 'medal'], ['news', 'News', 'news'], ['config', 'Settings', 'menu']
+];
+function route() { return (location.hash || '').replace('#', '') || (isStaff() ? 'dash' : 'home'); }
+function go(r) { if (location.hash === '#' + r) render(); else location.hash = r; }
+window.addEventListener('hashchange', () => render());
+
+function pendingCount() { let n = 0; AGES.forEach(ag => ['B', 'G'].forEach(g => eventsFor(ag, g).forEach(c => { if (!isFilled(evKey(ag, g, c))) n++; }))); return n; }
+function isFilled(k) { const { c } = evParse(k); const es = Object.values(S.db.entries).filter(e => e.ev === k); return isRelay(c) ? es.filter(e => e.slot.startsWith('L')).length >= 4 : es.length >= (+set('minSel') || 4); }
+
+function renderChrome() {
+  $('#modeBadge').classList.toggle('hide', LIVE);
+  const lb = $('#loginBtn');
+  if (isStaff()) { lb.querySelector('span').textContent = 'Logout'; $('#whoChip').className = 'pill'; $('#whoChip').textContent = ROLE_TA[S.role]; }
+  else { lb.querySelector('span').textContent = 'Staff Login'; $('#whoChip').className = 'hide'; }
+  const nav = $('#staffNav'), bn = $('#botNav');
+  if (!isStaff()) { nav.classList.add('hide'); bn.classList.add('hide'); return; }
+  nav.classList.remove('hide'); bn.classList.remove('hide');
+  {
+    const r0 = route(), pc0 = pendingCount();
+    const it = (k, t, ic) => `<a href="#${k}" class="${r0 === k ? 'on' : ''}">${ico(ic, '')}<span>${t}</span>${k === 'select' && pc0 ? `<span class="n">${pc0}</span>` : ''}</a>`;
+    bn.innerHTML = it('dash', 'Home', 'home') + it('students', 'Students', 'users') + it('select', 'தெரிவு', 'stop') + it('results', 'Results', 'medal') + `<button type="button" id="bnMore" class="${['teams', 'march', 'numbers', 'news', 'config', 'home'].includes(r0) ? 'on' : ''}">${ico('menu', '')}<span>More</span></button>`;
+    $('#bnMore').onclick = () => modal(`<h3>Menu</h3><div class="grid g2">${[['home', 'மாணவர் பக்கம்', 'flag'], ...STAFF_PAGES.filter(([k]) => !['dash', 'students', 'select', 'results'].includes(k) && (k !== 'config' || S.role === 'admin'))].map(([k, t, ic]) => `<a class="btn line" style="justify-content:flex-start" href="#${k}">${ico(ic)} ${t}</a>`).join('')}</div><div class="row" style="margin-top:12px"><button class="btn line" data-close type="button">மூடு</button></div>`);
+  }
+  const r = route(); const pc = pendingCount();
+  nav.innerHTML = `<a href="#home" class="${r === 'home' ? 'on' : ''}">மாணவர் பக்கம்</a>` + STAFF_PAGES.filter(([k]) => k !== 'config' || S.role === 'admin').map(([k, t]) => `<a href="#${k}" class="${r === k ? 'on' : ''}">${t}${k === 'select' && pc ? ` <span class="n">${pc}</span>` : ''}</a>`).join('');
+}
+
+function render() {
+  $$('.modal').forEach(m => m.remove());
+  renderChrome();
+  const r = route();
+  const staffOnly = STAFF_PAGES.map(x => x[0]);
+  if (staffOnly.includes(r) && !isStaff()) { location.hash = 'home'; return; }
+  if (r === 'config' && S.role !== 'admin') { location.hash = 'dash'; return; }
+  const fn = { home: pHome, me: pMe, form: pForm, rules: pRules, points: pPoints, dash: pDash, students: pStudents, select: pSelect, teams: pTeams, march: pMarch, numbers: pNumbers, results: pResults, news: pNews, config: pConfig }[r] || pHome;
+  app.innerHTML = ''; fn();
+  window.scrollTo(0, 0);
+}
+
+/* ---------- public: home ---------- */
+function pHome() {
+  const news = (S.board?.news || Object.values(S.db.news)).slice().sort((a, b) => (b.pinned - a.pinned) || String(b.at).localeCompare(String(a.at)));
+  const t = totals();
+  app.innerHTML = `
+  <section class="hero">
+    <div>
+      <h1>Ruby House<span>ரூபி இல்லம் · ஒற்றுமையே எமது பலம்!</span></h1>
+            <form class="idbox" id="ixf"><input id="ix" inputmode="numeric" autocomplete="off" placeholder="சுட்டெண்ணை இடவும்" aria-label="சுட்டெண் (Index No)"><button class="btn" type="submit">பார் →</button></form>
+    </div>
+    <img class="lg" src="logo.png" alt="">
+  </section>
+  <div class="tiles">
+    <a class="tile t-a" href="#form">${ico('form')}<span>விருப்பப் படிவம்<br><small>Interest form</small></span></a>
+    <a class="tile t-b" href="#points">${ico('trophy')}<span>Ruby Points: ${t.all}<br><small>Results</small></span></a>
+    <a class="tile t-c" href="#rules">${ico('book')}<span>விதிமுறைகள்<br><small>Rules & Points</small></span></a>
+    <a class="tile t-d" href="#me">${ico('flag')}<span>என் போட்டிகள்<br><small>My events</small></span></a>
+  </div>
+  <div class="grid g2" style="margin-top:16px">
+    <section class="card news"><div class="sec-t" style="margin-top:0">${ico('news')} இல்ல செய்திகள் (News)</div>
+      ${news.length ? news.slice(0, 8).map(n => `<div class="n">${n.pinned ? '<div class="pin">📌 முக்கியம்</div>' : ''}<b>${esc(n.title)}</b><div class="muted small">${fmtDate(n.at)}</div><div style="white-space:pre-wrap">${esc(n.body)}</div></div>`).join('') : '<div class="empty">இன்னும் செய்திகள் இல்லை</div>'}
+    </section>
+    <section class="card"><div class="sec-t" style="margin-top:0">${ico('trophy')} எமது Sports</div>
+      <div class="chips">${Object.entries(GAMES).map(([k, g]) => `<span class="chip" style="color:${g.c}">${ico(k)}<span style="color:var(--ink)">${g.ta}</span></span>`).join('')}</div>
+      <p class="muted small" style="margin-top:12px">டிசம்பர் விடுமுறை: பயிற்சி & தெரிவுப் போட்டிகள் · ஜனவரி 2027: போட்டிகள் ஆரம்பம் · பெப்ரவரி முதல் வாரம்: இறுதி நிகழ்வு. சரியான திகதிகள் News-இல் அறிவிக்கப்படும்.</p>
+    </section>
+  </div>`;
+  $('#ixf').addEventListener('submit', async e => { e.preventDefault(); await openMe($('#ix').value); });
+}
+async function openMe(ix, next = 'me') {
+  ix = String(ix || '').trim();
+  if (!/^\d{3,6}$/.test(ix)) { toast('சரியான சுட்டெண்ணை இடவும்'); return; }
+  const d = await loadPortal(ix);
+  if (!d || !d.student) { toast('இந்தச் சுட்டெண் பட்டியலில் இல்லை. இல்லப் பொறுப்பாசிரியரிடம் தெரிவிக்கவும்.', 4000); return; }
+  S.me = d; try { sessionStorage.setItem('ruby_ix', ix); } catch (e) { }
+  go(next);
+}
+function askIndex(next) {
+  app.innerHTML = `<div class="card" style="max-width:520px;margin:20px auto"><h2>சுட்டெண் (Index No)</h2><p class="muted">தொடர உங்கள் சுட்டெண்ணை இடவும்.</p><form class="row" id="f2"><input id="ix2" inputmode="numeric" placeholder="சுட்டெண்ணை இடவும்"><button class="btn" type="submit">தொடர்க</button></form></div>`;
+  $('#f2').addEventListener('submit', e => { e.preventDefault(); openMe($('#ix2').value, next); });
+}
+
+/* ---------- public: my page ---------- */
+function pMe() {
+  const d = S.me; if (!d) return askIndex('me');
+  const s = d.student, a = ageOf(s);
+  const march = d.march || DEF.march; let mpos = '';
+  if (march.lead === s.index_no) mpos = 'அணிநடை தலைவர் (Leader)'; else march.rows.forEach((r, i) => { const j = r.indexOf(s.index_no); if (j >= 0) mpos = `அணிநடை வரிசை ${i + 1}, இடம் ${j + 1}`; });
+  app.innerHTML = `
+  <div class="h"><h2>வணக்கம், ${esc(s.name)}!</h2><button class="btn line sm" id="sw" type="button">வேறு சுட்டெண்</button></div>
+  <div class="me">
+    <div class="idcard"><img src="logo.png" alt="">
+      <div class="small" style="opacity:.85">போட்டியாளர் இலக்கம் · Competitor No</div>
+      <div class="num">${d.comp_no ? esc(d.comp_no) : '—'}</div>
+      ${d.comp_no ? '' : '<div class="small" style="opacity:.85">இலக்கங்கள் வெளியிடப்பட்டதும் இங்கே தெரியும்</div>'}
+      <div style="margin-top:14px;font-weight:700;font-size:18px">${esc(s.name)}</div>
+      <div class="small">சுட்டெண் ${esc(s.index_no)} · ${esc(s.cls)} · ${GEN_S[s.gender]} · ${esc(agLabel(a.ag))}${a.est ? ' (ஊகம்)' : ''}</div><div class="small" style="opacity:.85">பிறந்த வருடம்: ${s.dob ? esc(s.dob.slice(0, 4)) : 'பதியப்படவில்லை'} · தவறு இருந்தால் வகுப்பாசிரியரிடம் தெரிவிக்கவும்</div>
+    </div>
+    <div class="card">
+      <div class="sec-t" style="margin-top:0">${ico('flag')} நான் தெரிவான போட்டிகள்</div>
+      ${d.entries.length || d.squads.length || mpos ? `<div class="list">${d.entries.map(e => `<div class="it">${ico(isRelay(evParse(e.ev).c) ? 'relay' : EV[evParse(e.ev).c]?.k === 'field' ? 'field' : 'run')}<div><div class="nm">${esc(evFull(e.ev))}</div><div class="muted small">${esc(SLOT_TA[e.slot] || e.slot)}</div></div></div>`).join('')}
+        ${d.squads.map(q => `<div class="it" style="color:${GAMES[q.game]?.c}">${ico(q.game)}<div style="color:var(--ink)"><div class="nm">${esc(GAMES[q.game]?.en)}</div><div class="muted small">${{ C: 'Captain', VC: 'Vice Captain', P: 'Player', R: 'Reserve' }[q.role] || ''} · ${q.age === 'OPEN' ? 'Open' : esc(q.age)}</div></div></div>`).join('')}
+        ${mpos ? `<div class="it">${ico('flag')}<div class="nm">${esc(mpos)}</div></div>` : ''}</div>`
+      : '<div class="empty">இன்னும் தெரிவு நடக்கவில்லை. தெரிவுப் போட்டிகளில் கலந்துகொள்ளுங்கள்!</div>'}
+      <div class="row" style="margin-top:12px"><a class="btn" href="#form">${d.has_interest ? 'விருப்பப் படிவத்தை மாற்று' : 'விருப்பப் படிவம் நிரப்பு'}</a>${d.has_interest ? '<span class="tag ok">✓ படிவம் கிடைத்தது</span>' : '<span class="tag warn">படிவம் இன்னும் இல்லை</span>'}</div>
+    </div>
+  </div>`;
+  $('#sw').addEventListener('click', () => { S.me = null; try { sessionStorage.removeItem('ruby_ix'); } catch (e) { } go('home'); });
+}
+
+/* ---------- public: interest form ---------- */
+function pForm() {
+  const d = S.me; if (!d) return askIndex('form');
+  const s = d.student, a = ageOf(s), g = s.gender;
+  const prev = d.interest || {};
+  const evs = AGES.includes(a.ag) ? eventsFor(a.ag, g) : [];
+  const rrOk = g === 'B' ? ['U16', 'U18', 'U20'].includes(a.ag) : set('rrGirls') && ['U16', 'U18', 'U20'].includes(a.ag);
+  const groups = [['track', 'Track – ஓட்டப் போட்டிகள்', 'run'], ['field', 'Field – மைதான நிகழ்ச்சிகள்', 'field'], ['relay', 'Relay – அஞ்சல் ஓட்டம்', 'relay'], ['road', 'Road Race – வீதி ஓட்டம்', 'road']];
+  const on = new Set([...(prev.events || []), ...(prev.games || []), ...(prev.duties || [])]);
+  app.innerHTML = `
+  <div class="h"><div><h2>விருப்பப் படிவம் 2027</h2><div class="muted">${esc(s.name)} · ${esc(s.cls)} · ${GEN_S[g]} · ${esc(agLabel(a.ag))}${a.est ? ' (ஊகம்)' : ''}</div></div></div>
+  <div class="card">
+    <p class="muted small" style="margin-top:0">உங்களுக்கு விருப்பமானவற்றைத் தொடுங்கள். இது தெரிவு அல்ல; தெரிவுப் போட்டிக்கு (trials) உங்களை அழைக்க உதவும். ${GEN_S[g] === 'Boys' ? 'Boys' : 'Girls'}-க்கான போட்டிகள் மட்டும் காட்டப்படுகின்றன.</p>
+    ${evs.length ? groups.map(([k, t, ic]) => { const l = evs.filter(c => EV[c].k === k && (c !== 'RR' || rrOk)); return l.length ? `<div class="sec-t">${ico(ic)} ${t}</div><div class="chips">${l.map(c => `<button type="button" class="chip ${on.has(c) ? 'on' : ''}" data-v="${c}" data-t="ev">${esc(EV[c].ta)}</button>`).join('')}</div>` : ''; }).join('') : `<div class="tag warn" style="margin:8px 0">உங்கள் வயதுப் பிரிவுக்கு மெய்வல்லுநர் போட்டிகள் இல்லை; குழு விளையாட்டு, பணிக்குழுக்களைத் தெரிவு செய்யலாம்.</div>`}
+    <div class="sec-t">${ico('trophy')} Team Games – குழு விளையாட்டுகள்</div>
+    <div class="chips">${gamesFor(g).map(k => `<button type="button" class="chip ${on.has(k) ? 'on' : ''}" data-v="${k}" data-t="game" style="color:${GAMES[k].c}">${ico(k)}<span style="color:var(--ink)">${GAMES[k].ta}</span></button>`).join('')}</div>
+    <div class="sec-t">${ico('flag')} Duty Team – நீங்கள் உதவ விரும்பும் குழு</div>
+    <div class="chips">${Object.entries(DUTIES).map(([k, t]) => `<button type="button" class="chip ${on.has(k) ? 'on' : ''}" data-v="${k}" data-t="duty">${esc(t)}</button>`).join('')}</div>
+    <div class="grid g2" style="margin-top:8px">
+      <div><label class="f" for="wa">WhatsApp இலக்கம் (மாணவர் / பெற்றோர்) *</label><input id="wa" inputmode="tel" placeholder="07X XXX XXXX" value="${esc(prev.whatsapp || '')}"></div>
+      <div><label class="f" for="pn">பெற்றோர் / பாதுகாவலர் பெயர்</label><input id="pn" value="${esc(prev.parent_name || '')}"></div>
+    </div>
+    <label class="f" for="ex">முன்னைய அனுபவம் / சாதனைகள்</label><textarea id="ex">${esc(prev.experience || '')}</textarea>
+    <label class="f" for="md">உடல்நலக் குறிப்பு (ஆஸ்துமா, இதய நோய், ஒவ்வாமை, காயம்) – ஆசிரியர்கள் மட்டும் பார்ப்பார்கள்</label><textarea id="md">${esc(prev.medical || '')}</textarea>
+    <p class="small muted">பெற்றோர் அனுமதிப் படிவம் (Parent Consent): கையொப்பத்துடன் இல்லத் தலைவரிடம் கையளிக்கவும்.</p>
+    <div class="row"><button class="btn" id="sub" type="button">அனுப்பு (Submit)</button><a class="btn line" href="#me">பின்</a></div>
+  </div>`;
+  $('.card', app).addEventListener('click', e => { const c = e.target.closest('.chip[data-v]'); if (c) c.classList.toggle('on'); });
+  $('#sub').addEventListener('click', async () => {
+    const wa = $('#wa').value.trim();
+    if (!/^(\+?94|0)?7\d{8}$/.test(wa.replace(/[\s-]/g, ''))) { toast('சரியான WhatsApp இலக்கத்தை இடவும் (07XXXXXXXX)'); $('#wa').focus(); return; }
+    const pick = t => $$(`.chip.on[data-t="${t}"]`).map(x => x.dataset.v);
+    const data = { events: pick('ev'), games: pick('game'), duties: pick('duty'), whatsapp: wa.replace(/[\s-]/g, ''), parent_name: $('#pn').value.trim(), experience: $('#ex').value.trim(), medical: $('#md').value.trim() };
+    if (!data.events.length && !data.games.length && !data.duties.length) { toast('குறைந்தது ஒன்றைத் தெரிவு செய்யவும்'); return; }
+    $('#sub').disabled = true;
+    try { await submitInterest(s.index_no, data); S.me.has_interest = true; S.me.interest = data; toast('நன்றி! உங்கள் படிவம் கிடைத்தது ✓', 3500); go('me'); }
+    catch (err) { toast('அனுப்ப முடியவில்லை: ' + (err.message || err), 4000); $('#sub').disabled = false; }
+  });
+}
+
+/* ---------- public: points & rules ---------- */
+function pPoints() {
+  const t = totals(); const res = officialResults().slice().sort((a, b) => String(b.at).localeCompare(String(a.at)));
+  const max = Math.max(1, ...Object.values(t.by));
+  app.innerHTML = `<div class="h"><h2>Ruby House Points</h2><a class="btn line sm" href="#rules">Points எப்படி?</a></div>
+  <div class="grid g2"><div class="kpi"><span>மொத்தப் புள்ளிகள்</span><b>${t.all}</b><span class="small">உறுதிப்படுத்தப்பட்ட (Official) முடிவுகள் மட்டும்</span></div>
+  <div class="card">${Object.keys(t.by).length ? Object.entries(t.by).sort((a, b) => b[1] - a[1]).map(([k, v]) => `<div style="margin:6px 0"><div class="row" style="justify-content:space-between"><span>${esc(k)}</span><b>${v}</b></div><div class="bar"><i style="width:${v / max * 100}%"></i></div></div>`).join('') : '<div class="empty">இன்னும் முடிவுகள் இல்லை</div>'}</div></div>
+  <div class="card" style="margin-top:12px"><div class="sec-t" style="margin-top:0">${ico('trophy')} சமீபத்திய முடிவுகள்</div><div class="scroll"><table><tr><th>போட்டி</th><th>இடம்</th><th>மாணவர்</th><th>பெறுபேறு</th><th>Points</th></tr>
+  ${res.map(r => `<tr><td>${esc(evFull(r.ev))}</td><td>${r.place}</td><td>${esc(r.names)}</td><td>${esc(r.perf || '')}</td><td><b>${pointsFor(r)}</b></td></tr>`).join('') || '<tr><td colspan="5" class="muted">—</td></tr>'}</table></div></div>`;
+}
+function pRules() {
+  const p = set('points');
+  app.innerHTML = `<div class="h"><h2>விதிமுறைகள் & Points</h2></div>
+  <div class="grid g2">
+  <section class="card"><div class="sec-t" style="margin-top:0">${ico('trophy')} Points எப்படி கணக்கிடப்படுகிறது?</div>
+    <table><tr><th></th><th>1st</th><th>2nd</th><th>3rd</th><th>4th</th></tr>
+    <tr><td>தனிநபர் போட்டி</td>${[0, 1, 2, 3].map(i => `<td>${p.ind[i] ?? 0}</td>`).join('')}</tr>
+    <tr><td>அஞ்சலோட்டம்</td>${[0, 1, 2, 3].map(i => `<td>${p.relay[i] ?? 0}</td>`).join('')}</tr>
+    <tr><td>குழு விளையாட்டு</td>${[0, 1, 2, 3].map(i => `<td>${p.game[i] ?? 0}</td>`).join('')}</tr></table>
+    <p class="small muted">இந்த அட்டவணையை விளையாட்டுக் குழு அறிவித்ததும் Admin மாற்றுவார். ஆசிரியர் உறுதிப்படுத்திய (Official) முடிவுகள் மட்டுமே கணக்கில் சேரும்.</p>
+    <div class="sec-t">${ico('form')} பங்கேற்பு விதிகள் (எமது இல்லம்)</div>
+    <ul><li>ஒரு மாணவர் தனிநபர் போட்டிகளில் அதிகபட்சம் <b>${set('maxInd')}</b>.</li><li>அஞ்சலோட்டம், வீதி ஓட்டம், குழு விளையாட்டுகளுக்கு எல்லை இல்லை.</li><li>ஒவ்வொரு தனிநபர் போட்டிக்கும் இல்லம் குறைந்தது ${set('minSel')}, அதிகபட்சம் ${set('maxSel')} மாணவர்களைத் தெரிவு செய்து வைத்திருக்கும்.</li><li>வயதுப் பிரிவு பிறந்த வருடத்தின்படி: U12 2016/2017 · U14 2014/2015 · U16 2012/2013 · U18 2010/2011 · U20 2008/2009.</li><li>தெரிவு: தெரிவுப் போட்டி பெறுபேறு, பயிற்சி வரவு, ஒழுக்கம். பொறுப்பாசிரியரின் தீர்மானமே இறுதியானது.</li></ul>
+  </section>
+  <section class="card"><div class="sec-t" style="margin-top:0">${ico('book')} போட்டி விதிகள் – அடிப்படை (Athletics)</div>
+    <p class="small muted" style="margin-top:0">World Athletics விதிகளை அடிப்படையாகக் கொண்ட பொதுச் சுருக்கம். பாடசாலை / வலய விளையாட்டுக் குழுவின் சுற்றறிக்கையே இறுதியானது.</p>
+    <ul>
+      <li><b>ஓட்டம்:</b> ஒதுக்கப்பட்ட lane-இலேயே ஓட வேண்டும் (lane ஓட்டங்களில்). பிழையான ஆரம்பம் (false start) தகுதி நீக்கத்துக்கு வழிவகுக்கலாம்.</li>
+      <li><b>முடிவு:</b> உடலின் மார்புப் பகுதி (torso) முடிவுக் கோட்டைக் கடக்கும் நேரமே கணக்கிடப்படும்.</li>
+      <li><b>அஞ்சலோட்டம்:</b> baton கைமாற்றம் changeover zone-க்குள் நடக்க வேண்டும். Baton விழுந்தால் அதைப் போட்டவரே எடுக்க வேண்டும்.</li>
+      <li><b>நீளம் / முப்பாய்ச்சல்:</b> take-off பலகையைத் தாண்டினால் foul. அளவீடு மணலில் பதிந்த மிக அருகிலுள்ள அடையாளம் வரை.</li>
+      <li><b>உயரம் பாய்தல்:</b> ஒரு காலால் take-off. ஒரே உயரத்தில் தொடர்ந்து 3 தோல்விகள் = வெளியேற்றம்.</li>
+      <li><b>எறிதல்:</b> எறிந்த பொருள் sector-க்குள் விழ வேண்டும். எறிந்த பின் வட்டம் / runway-ஐ பின்புறமாக விட்டு வெளியேற வேண்டும்.</li>
+    </ul>
+    <p class="small">மேலதிக விபரம்: <a href="https://worldathletics.org/about-iaaf/documents/book-of-rules" target="_blank" rel="noopener">World Athletics – Book of Rules</a></p>
+    <div class="sec-t">${ico('flag')} பாதுகாப்பு</div>
+    <ul><li>பயிற்சிக்கு முன் Warm-up, பின் Cool-down.</li><li>எறிதல், பாய்தல் பயிற்சிகள் ஆசிரியர் மேற்பார்வையில் மட்டும்.</li><li>காயம், தலைச்சுற்று என்றால் உடனே ஆசிரியருக்குச் சொல்லவும். அவசர அம்புலன்ஸ்: 1990 (Suwa Seriya).</li></ul>
+  </section></div>`;
+}
+
+/* ---------- staff: dashboard ---------- */
+function pDash() {
+  const st = Object.values(S.db.students), ints = Object.keys(S.db.interests).length;
+  const cons = Object.values(S.db.priv).filter(p => p.consent).length;
+  const ath = athletes(), withNo = ath.filter(s => s.comp_no).length;
+  const t = totals();
+  const pend = []; AGES.forEach(ag => ['B', 'G'].forEach(g => { const l = eventsFor(ag, g).filter(c => !isFilled(evKey(ag, g, c))); if (l.length) pend.push([ag, g, l]); }));
+  const evInt = {}; Object.values(S.db.interests).forEach(i => (i.events || []).concat(i.games || []).forEach(c => evInt[c] = (evInt[c] || 0) + 1));
+  const top = Object.entries(evInt).sort((a, b) => b[1] - a[1]).slice(0, 8); const mx = Math.max(1, ...top.map(x => x[1]));
+  const dq = st.filter(s => ageOf(s).bad || !/^\d{5}$/.test(s.index_no));
+  app.innerHTML = `<div class="h"><h2>Dashboard</h2>${LIVE ? '<button class="btn line sm" id="rf" type="button">↻ புதுப்பி</button>' : '<span class="tag warn">DEMO mode: data இந்த device-இல் மட்டும்</span>'}</div>
+  <div class="grid g4">
+    <div class="kpi"><span>Ruby Points</span><b>${t.all}</b></div>
+    <div class="kpi alt"><span>மாணவர்கள்</span><b>${st.length}</b><span class="small muted">Boys ${st.filter(s => s.gender === 'B').length} · Girls ${st.filter(s => s.gender === 'G').length}</span></div>
+    <div class="kpi alt"><span>விருப்பப் படிவங்கள்</span><b>${ints}</b></div>
+    ${can('private') ? `<div class="kpi alt"><span>Consent கிடைத்தது</span><b>${cons}</b></div>` : ''}
+    <div class="kpi alt"><span>DOB சரிபார்ப்பு</span><b>${st.filter(s => s.dob_ok).length}</b><span class="small muted">DOB உள்ளவை ${st.filter(s => s.dob && !ageOf(s).bad).length} / ${st.length}</span></div>
+    <div class="kpi alt"><span>தெரிவான வீரர்கள்</span><b>${ath.length}</b><span class="small muted">Number உள்ளவர்கள் ${withNo}</span></div>
+  </div>
+  <div class="grid g2" style="margin-top:12px">
+    <section class="card"><div class="sec-t" style="margin-top:0">⚠ இன்னும் தெரிவு செய்யப்படாதவை <span class="tag bad">${pendingCount()}</span></div>
+      ${pend.length ? pend.map(([ag, g, l]) => `<div style="margin:8px 0"><b>${ag} ${GEN_S[g]}</b> <span class="muted small">(${l.length})</span><div class="chips" style="margin-top:4px">${l.map(c => `<a class="tag warn" href="#select" data-ag="${ag}" data-g="${g}" data-c="${c}">${esc(EV[c].ta)}</a>`).join('')}</div></div>`).join('') : '<div class="empty">எல்லா போட்டிகளுக்கும் தெரிவு முடிந்தது ✓</div>'}
+    </section>
+    <section class="card"><div class="sec-t" style="margin-top:0">அதிக விருப்பம் உள்ளவை</div>
+      ${top.length ? top.map(([c, v]) => `<div style="margin:6px 0"><div class="row" style="justify-content:space-between"><span>${esc(EV[c]?.ta || GAMES[c]?.ta || c)}</span><b>${v}</b></div><div class="bar"><i style="width:${v / mx * 100}%"></i></div></div>`).join('') : '<div class="empty">இன்னும் படிவங்கள் வரவில்லை. மாணவர்களிடம் app link-ஐப் பகிருங்கள்.</div>'}
+      ${dq.length ? `<div class="sec-t">தரவுச் சிக்கல்கள் <span class="tag bad">${dq.length}</span></div><div class="small">${dq.map(s => `<div>${esc(s.index_no)} · ${esc(s.name)} · ${esc(s.cls)} – ${ageOf(s).bad ? 'பிறந்த திகதி தவறு (' + dobShow(s.dob) + ')' : 'Index No சரிபார்க்கவும்'}</div>`).join('')}</div>` : ''}
+    </section>
+  </div>`;
+  $$('[data-ag]', app).forEach(a => a.addEventListener('click', e => { e.preventDefault(); S.sel = { ...S.sel, ag: a.dataset.ag, g: a.dataset.g, ev: evKey(a.dataset.ag, a.dataset.g, a.dataset.c) }; go('select'); }));
+  $('#rf')?.addEventListener('click', async () => { await liveLoad(); render(); toast('புதுப்பிக்கப்பட்டது'); });
+}
+
+/* ---------- staff: students ---------- */
+function filteredStudents() {
+  const f = S.stu, q = f.q.toLowerCase();
+  return Object.values(S.db.students).filter(s => (!q || s.name.toLowerCase().includes(q) || s.index_no.includes(q) || (s.comp_no || '').includes(q)) && (!f.grade || String(s.grade) === f.grade) && (!f.g || s.gender === f.g) && (!f.ag || ageOf(s).ag === f.ag) && (!f.only || (f.only === 'int' ? S.db.interests[s.index_no] : f.only === 'noint' ? !S.db.interests[s.index_no] : f.only === 'sel' ? (entriesOf(s.index_no).length || squadsOf(s.index_no).length) : f.only === 'nocons' ? !S.db.priv[s.index_no]?.consent : f.only === 'dobno' ? (!s.dob || ageOf(s).bad) : f.only === 'dobunv' ? !s.dob_ok : true)))
+    .sort((a, b) => a.grade - b.grade || a.cls.localeCompare(b.cls) || a.name.localeCompare(b.name));
+}
+function pStudents() {
+  const f = S.stu;
+  app.innerHTML = `<div class="h"><h2>மாணவர்கள்</h2><div class="row">${can('students') ? '<button class="btn sm" id="add" type="button">+ புதிய மாணவர்</button>' : ''}${can('students') ? `<button class="btn ${S.stu.dobMode ? '' : 'ghost'} sm" id="dobm" type="button">${S.stu.dobMode ? '✓ DOB சரிபார்ப்பு mode' : 'DOB சரிபார்ப்பு'}</button>` : ''}${S.role === 'admin' ? '<button class="btn ghost sm" id="imp" type="button">CSV Import</button>' : ''}${can('contacts') ? '<button class="btn ghost sm" id="vc" type="button">WhatsApp Contacts (.vcf)</button><button class="btn ghost sm" id="cs" type="button">Excel (CSV)</button>' : ''}</div></div>
+  <div class="card"><div class="grid g4">
+    <input id="q" placeholder="பெயர் / Index / Number" value="${esc(f.q)}">
+    <select id="gr"><option value="">எல்லா தரங்களும்</option>${Array.from({ length: 13 }, (_, i) => `<option ${f.grade == i + 1 ? 'selected' : ''} value="${i + 1}">தரம் ${i + 1}</option>`).join('')}</select>
+    <select id="gn"><option value="">Boys + Girls</option><option value="B" ${f.g === 'B' ? 'selected' : ''}>Boys</option><option value="G" ${f.g === 'G' ? 'selected' : ''}>Girls</option></select>
+    <select id="agf"><option value="">எல்லா வயதுப் பிரிவும்</option>${[...AGES, 'YOUNG', 'OVER'].map(a => `<option ${f.ag === a ? 'selected' : ''} value="${a}">${agLabel(a)}</option>`).join('')}</select>
+    <select id="on"><option value="">அனைவரும்</option><option value="int" ${f.only === 'int' ? 'selected' : ''}>படிவம் அனுப்பியவர்கள்</option><option value="noint" ${f.only === 'noint' ? 'selected' : ''}>படிவம் அனுப்பாதவர்கள்</option><option value="sel" ${f.only === 'sel' ? 'selected' : ''}>தெரிவானவர்கள்</option><option value="dobunv" ${f.only === 'dobunv' ? 'selected' : ''}>DOB சரிபார்க்காதவர்கள்</option><option value="dobno" ${f.only === 'dobno' ? 'selected' : ''}>DOB இல்லை / தவறு</option>${can('private') ? `<option value="nocons" ${f.only === 'nocons' ? 'selected' : ''}>Consent இல்லாதவர்கள்</option>` : ''}</select>
+  </div><div id="cnt" class="muted small" style="margin-top:8px"></div><div class="list" id="sl"></div></div>`;
+  const draw = () => {
+    const l = filteredStudents(); $('#cnt').textContent = `${l.length} மாணவர்கள்`;
+    $('#sl').innerHTML = l.slice(0, 400).map(s => {
+      const a = ageOf(s), i = S.db.interests[s.index_no], n = entriesOf(s.index_no).length + squadsOf(s.index_no).length;
+      const dob = s.dob ? `DOB ${dobShow(s.dob)}` : 'DOB இல்லை';
+      if (S.stu.dobMode) return `<div class="it dobrow" data-dob="${esc(s.index_no)}"><div style="flex:1;min-width:150px"><div class="nm">${esc(s.name)}</div><div class="muted small">${esc(s.index_no)} · ${esc(s.cls)} · ${esc(a.ag)}${a.est ? '?' : ''}${a.bad ? ' · <b style="color:var(--bad)">தவறான திகதி</b>' : ''}</div></div><input type="date" value="${esc(s.dob || '')}" style="max-width:170px" aria-label="Date of birth"><button type="button" class="btn sm ${s.dob_ok ? '' : 'line'}" data-ok>${s.dob_ok ? '✓ சரி' : 'சரி என உறுதி'}</button></div>`;
+      return `<button type="button" class="it" data-ix="${esc(s.index_no)}" style="width:100%;border:0;border-bottom:1px solid var(--line);background:none;text-align:left"><div style="flex:1"><div class="nm">${esc(s.name)}</div><div class="muted small">${esc(s.index_no)} · ${esc(s.cls)} · ${GEN_S[s.gender]} · ${dob}${s.dob_ok ? ' <b style="color:var(--ok)">✓</b>' : ''}</div></div><span class="tag ${a.est ? 'grey' : a.bad ? 'bad' : ''}">${esc(a.ag)}${a.est ? '?' : ''}</span>${i ? '<span class="tag ok">படிவம்</span>' : ''}${n ? `<span class="tag">${n} தெரிவு</span>` : ''}${s.comp_no ? `<span class="tag bad">#${esc(s.comp_no)}</span>` : ''}</button>`;
+    }).join('') + (l.length > 400 ? '<div class="empty">முதல் 400 மட்டும் — தேடலைக் குறைக்கவும்</div>' : '') || '<div class="empty">யாரும் இல்லை</div>';
+    $$('.dobrow', $('#sl')).forEach(r => {
+      const st = stu(r.dataset.dob);
+      $('[data-ok]', r).addEventListener('click', async () => { const v = $('input', r).value || null; if (!v) return toast('முதலில் பிறந்த திகதியை இடவும்'); const ok = !(st.dob_ok && v === st.dob); await put('students', { ...st, dob: v, dob_ok: ok }); toast(ok ? `${st.name}: DOB உறுதிப்படுத்தப்பட்டது ✓` : 'உறுதிப்படுத்தல் நீக்கப்பட்டது'); draw(); });
+      $('input', r).addEventListener('change', async e => { const v = e.target.value || null; if (v === st.dob) return; await put('students', { ...st, dob: v, dob_ok: false }); toast('DOB மாற்றப்பட்டது; இப்போது "சரி என உறுதி" அழுத்தவும்'); draw(); });
+    });
+  };
+  const bind = (id, k) => $(id).addEventListener('input', e => { S.stu[k] = e.target.value; draw(); });
+  bind('#q', 'q'); bind('#gr', 'grade'); bind('#gn', 'g'); bind('#agf', 'ag'); bind('#on', 'only'); draw();
+  $('#sl').addEventListener('click', e => { const t = e.target.closest('[data-ix]'); if (t) studentModal(t.dataset.ix); });
+  $('#add')?.addEventListener('click', () => studentModal(null));
+  $('#dobm')?.addEventListener('click', () => { S.stu.dobMode = !S.stu.dobMode; render(); });
+  $('#vc')?.addEventListener('click', () => vcf(filteredStudents(), 'students'));
+  $('#cs')?.addEventListener('click', () => csv([['Index No', 'Name', 'Class', 'Grade', 'Gender', 'DOB', 'DOB Verified', 'Age Group', 'Competitor No', 'WhatsApp', 'Parent', 'Consent', 'Interests', 'Selected']].concat(filteredStudents().map(s => { const i = S.db.interests[s.index_no] || {}; return [s.index_no, s.name, s.cls, s.grade, GEN_S[s.gender], dobShow(s.dob), s.dob_ok ? 'Yes' : '', ageOf(s).ag, s.comp_no, phoneOf(s.index_no), S.db.priv[s.index_no]?.parent_name || i.parent_name || '', S.db.priv[s.index_no]?.consent ? 'Yes' : '', [...(i.events || []), ...(i.games || [])].map(c => EV[c]?.en || GAMES[c]?.en).join('; '), entriesOf(s.index_no).map(e => evFull(e.ev)).join('; ')]; })), 'Ruby_students.csv'));
+  $('#imp')?.addEventListener('click', importCsv);
+}
+function studentModal(ix) {
+  const s = ix ? stu(ix) : { index_no: '', name: '', cls: '', grade: '', gender: 'B', dob: '', comp_no: '' };
+  const p = (ix && S.db.priv[ix]) || {}; const i = (ix && S.db.interests[ix]) || null; const a = ageOf(s);
+  const edit = can('students'), priv = can('private');
+  modal(`<h3>${ix ? esc(s.name) : 'புதிய மாணவர்'}</h3>${ix ? `<div class="muted small">Index ${esc(ix)} · ${esc(agLabel(a.ag))}${a.est ? ' (தரத்திலிருந்து ஊகம் – DOB சேர்க்கவும்)' : ''}${a.bad ? ' · <b style="color:var(--bad)">பிறந்த திகதி தவறு</b>' : ''}</div>` : ''}
+  <div class="grid g2">
+    <div><label class="f">Index No</label><input id="m_ix" value="${esc(s.index_no)}" ${ix ? 'disabled' : ''}></div>
+    <div><label class="f">பெயர்</label><input id="m_nm" value="${esc(s.name)}" ${edit ? '' : 'disabled'}></div>
+    <div><label class="f">வகுப்பு</label><input id="m_cl" value="${esc(s.cls)}" ${edit ? '' : 'disabled'}></div>
+    <div><label class="f">தரம்</label><input id="m_gr" type="number" min="1" max="13" value="${esc(s.grade)}" ${edit ? '' : 'disabled'}></div>
+    <div><label class="f">பால்</label><select id="m_g" ${edit ? '' : 'disabled'}><option value="B" ${s.gender === 'B' ? 'selected' : ''}>Boys</option><option value="G" ${s.gender === 'G' ? 'selected' : ''}>Girls</option></select></div>
+    <div><label class="f">பிறந்த திகதி</label><input id="m_dob" type="date" value="${esc(s.dob || '')}" ${edit ? '' : 'disabled'}></div>
+    ${edit ? `<div><label class="f">DOB சரிபார்ப்பு</label><select id="m_dok"><option value="">இன்னும் இல்லை</option><option value="1" ${s.dob_ok ? 'selected' : ''}>✓ சரிபார்க்கப்பட்டது</option></select></div>` : ''}
+    <div><label class="f">Competitor No</label><input id="m_no" value="${esc(s.comp_no || '')}" ${can('numbers') ? '' : 'disabled'}></div>
+    ${priv ? `<div><label class="f">WhatsApp</label><input id="m_wa" value="${esc(p.whatsapp || i?.whatsapp || '')}"></div><div><label class="f">பெற்றோர் பெயர்</label><input id="m_pn" value="${esc(p.parent_name || i?.parent_name || '')}"></div><div><label class="f">Consent</label><select id="m_cs"><option value="">இல்லை</option><option value="1" ${p.consent ? 'selected' : ''}>✓ கையொப்பமிட்ட படிவம் கிடைத்தது</option></select></div>` : ''}
+  </div>
+  ${priv ? `<label class="f">Medical / Allergy</label><textarea id="m_md">${esc(p.medical || i?.medical || '')}</textarea>` : ''}
+  ${i ? `<div class="sec-t">விருப்பங்கள்</div><div class="chips">${[...(i.events || []).map(c => EV[c]?.ta), ...(i.games || []).map(c => GAMES[c]?.ta), ...(i.duties || []).map(c => DUTIES[c])].filter(Boolean).map(t => `<span class="tag">${esc(t)}</span>`).join('')}</div>${i.experience ? `<p class="small"><b>அனுபவம்:</b> ${esc(i.experience)}</p>` : ''}` : ix ? '<p class="small muted">விருப்பப் படிவம் இன்னும் இல்லை</p>' : ''}
+  ${ix ? `<div class="sec-t">தெரிவுகள்</div>${entriesOf(ix).map(e => `<span class="tag" style="margin:2px">${esc(evFull(e.ev))} · ${esc(e.slot)}</span>`).join('') || ''}${squadsOf(ix).map(q => `<span class="tag" style="margin:2px">${esc(GAMES[q.game]?.ta)} · ${esc(q.role)}</span>`).join('')}${!entriesOf(ix).length && !squadsOf(ix).length ? '<span class="muted small">இல்லை</span>' : ''}` : ''}
+  <div class="row" style="margin-top:16px">${edit || can('numbers') ? '<button class="btn" id="m_sv" type="button">Save</button>' : ''}${ix ? `<button class="btn ghost" id="m_card" type="button">Athlete Card (A4)</button><button class="btn ghost" id="m_cons" type="button">Consent Form (A4)</button>${s.comp_no ? '<button class="btn ghost" id="m_bib" type="button">Bib (A4)</button>' : ''}` : ''}${ix && S.role === 'admin' ? '<button class="btn danger" id="m_del" type="button">நீக்கு</button>' : ''}<button class="btn line" data-close type="button">மூடு</button></div>`, (b, close) => {
+    $('#m_sv', b)?.addEventListener('click', async () => {
+      const nix = ix || $('#m_ix', b).value.trim();
+      if (!/^\d{3,6}$/.test(nix)) return toast('Index No சரியில்லை');
+      if (!ix && stu(nix)) return toast('இந்த Index No ஏற்கனவே உள்ளது');
+      const no = $('#m_no', b).value.trim();
+      if (no && Object.values(S.db.students).some(x => x.comp_no === no && x.index_no !== nix)) return toast(`Number ${no} வேறொருவருக்கு ஏற்கனவே உள்ளது`, 3500);
+      const row = { ...s, index_no: nix, name: $('#m_nm', b).value.trim(), cls: $('#m_cl', b).value.trim(), grade: +$('#m_gr', b).value || null, gender: $('#m_g', b).value, dob: $('#m_dob', b).value || null, comp_no: no, dob_ok: edit ? !!$('#m_dok', b).value : !!s.dob_ok };
+      if (!row.name) return toast('பெயர் தேவை');
+      try {
+        await put('students', row);
+        if (priv) await put('priv', { index_no: nix, whatsapp: $('#m_wa', b).value.trim(), parent_name: $('#m_pn', b).value.trim(), consent: !!$('#m_cs', b).value, medical: $('#m_md', b).value.trim() });
+        toast('Save செய்யப்பட்டது ✓'); close(); render();
+      } catch (e) { }
+    });
+    $('#m_card', b)?.addEventListener('click', () => printDoc('card', [ix]));
+    $('#m_cons', b)?.addEventListener('click', () => printDoc('consent', [ix]));
+    $('#m_bib', b)?.addEventListener('click', () => printDoc('bib', [ix]));
+    $('#m_del', b)?.addEventListener('click', () => confirmBox(`${s.name} (${ix})-ஐ நீக்கவா? அவரின் தெரிவுகளும் நீக்கப்படும். இதை மீட்க முடியாது.`, async () => {
+      for (const e of entriesOf(ix)) await del('entries', e.id);
+      for (const q of squadsOf(ix)) await del('squads', q.id);
+      await del('students', ix); close(); render(); toast('நீக்கப்பட்டது');
+    }));
+  });
+}
+function confirmBox(msg, yes) { modal(`<h3>உறுதிப்படுத்தவும்</h3><p>${esc(msg)}</p><div class="row"><button class="btn danger" id="cy" type="button">ஆம்</button><button class="btn line" data-close type="button">இல்லை</button></div>`, (b, close) => $('#cy', b).addEventListener('click', () => { close(); yes(); })); }
+function importCsv() {
+  modal(`<h3>CSV Import</h3><p class="small muted">Columns: index_no, name, class, grade, gender (B/G), dob (YYYY-MM-DD). Excel-இல் "Save as CSV". உள்ள Index No-கள் update ஆகும்.</p><input type="file" id="cf" accept=".csv,text/csv"><div id="cp" class="small" style="margin:8px 0"></div><div class="row"><button class="btn" id="cgo" type="button" disabled>Import</button><button class="btn line" data-close type="button">மூடு</button></div>`, (b, close) => {
+    let rows = [];
+    $('#cf', b).addEventListener('change', async e => {
+      const t = await e.target.files[0].text(); const lines = t.replace(/^﻿/, '').split(/\r?\n/).filter(Boolean);
+      const parse = l => { const o = []; let c = '', q = false; for (let i = 0; i < l.length; i++) { const ch = l[i]; if (q) { if (ch === '"' && l[i + 1] === '"') { c += '"'; i++; } else if (ch === '"') q = false; else c += ch; } else if (ch === '"') q = true; else if (ch === ',') { o.push(c); c = ''; } else c += ch; } o.push(c); return o.map(x => x.trim()); };
+      const hd = parse(lines[0]).map(h => h.toLowerCase());
+      const ix = n => hd.indexOf(n);
+      rows = lines.slice(1).map(parse).map(r => ({ index_no: r[ix('index_no')], name: r[ix('name')], cls: r[ix('class')] || '', grade: +r[ix('grade')] || null, gender: (r[ix('gender')] || '').toUpperCase().startsWith('G') ? 'G' : 'B', dob: r[ix('dob')] || null })).filter(r => /^\d{3,6}$/.test(r.index_no || '') && r.name);
+      $('#cp', b).textContent = `${rows.length} சரியான வரிசைகள் கண்டுபிடிக்கப்பட்டன`; $('#cgo', b).disabled = !rows.length;
+    });
+    $('#cgo', b).addEventListener('click', async () => {
+      $('#cgo', b).disabled = true;
+      if (LIVE) { const up = rows.map(r => ({ ...r, comp_no: stu(r.index_no)?.comp_no || '' })); for (let i = 0; i < up.length; i += 300) { const { error } = await sb.from('students').upsert(up.slice(i, i + 300)); if (error) { toast(error.message); return; } } up.forEach(r => S.db.students[r.index_no] = r); }
+      else { rows.forEach(r => S.db.students[r.index_no] = { ...stu(r.index_no), ...r, comp_no: stu(r.index_no)?.comp_no || '' }); logDemo(`import ${rows.length}`); demoSave(); }
+      toast(`${rows.length} மாணவர்கள் import செய்யப்பட்டனர்`); close(); render();
+    });
+  });
+}
+
+/* ---------- staff: selection ---------- */
+function perfNum(v, kind) {
+  v = String(v || '').trim(); if (!v) return null;
+  if (kind === 'field') { const n = parseFloat(v.replace(',', '.')); return isNaN(n) ? null : n; }
+  const p = v.split(':').map(x => parseFloat(x.replace(',', '.'))); if (p.some(isNaN)) return null;
+  return p.reduce((a, x) => a * 60 + x, 0);
+}
+function pSelect() {
+  const sel = S.sel;
+  const evs = eventsFor(sel.ag, sel.g);
+  if (!sel.ev || !evs.includes(evParse(sel.ev).c) || evParse(sel.ev).ag !== sel.ag || evParse(sel.ev).g !== sel.g) sel.ev = evs.length ? evKey(sel.ag, sel.g, evs[0]) : null;
+  app.innerHTML = `<div class="h"><h2>தெரிவு (Selection & Trials)</h2><div class="row"><button class="btn ghost sm" id="pe" type="button">Entry Sheet (A4)</button></div></div>
+  <div class="card"><div class="row">${AGES.map(a => `<button type="button" class="btn sm ${a === sel.ag ? '' : 'line'}" data-ag="${a}">${a}</button>`).join('')}<span style="width:10px"></span>${['B', 'G'].map(g => `<button type="button" class="btn sm ${g === sel.g ? '' : 'line'}" data-g="${g}">${GEN_S[g]}</button>`).join('')}</div>
+  <div class="evgrid" style="margin-top:12px">${evs.map(c => { const k = evKey(sel.ag, sel.g, c); const n = Object.values(S.db.interests).filter(i => (i.events || []).includes(c) && stu(i.index_no) && stu(i.index_no).gender === sel.g && ageOf(stu(i.index_no)).ag === (c === 'RR' ? ageOf(stu(i.index_no)).ag : sel.ag)).length; const f = isFilled(k); return `<button type="button" class="ev ${k === sel.ev ? 'sel' : ''}" data-ev="${k}"><span class="c">${esc(c)} · ${esc(EV[c].en)}</span><span class="nm">${esc(EV[c].ta)}</span><span>${f ? '<span class="tag ok">✓ தெரிவு</span>' : '<span class="tag warn">நிலுவை</span>'} <span class="tag grey">★ ${n}</span></span></button>`; }).join('') || '<div class="empty">இந்தப் பிரிவுக்கு போட்டிகள் இல்லை</div>'}</div></div>
+  <div id="evp"></div>`;
+  $$('[data-ag]', app).forEach(b => b.addEventListener('click', () => { sel.ag = b.dataset.ag; sel.ev = null; render(); }));
+  $$('[data-g]', app).forEach(b => b.addEventListener('click', () => { sel.g = b.dataset.g; sel.ev = null; render(); }));
+  $$('[data-ev]', app).forEach(b => b.addEventListener('click', () => { sel.ev = b.dataset.ev; render(); }));
+  $('#pe').addEventListener('click', () => printDoc('entry', [sel.ag, sel.g]));
+  if (sel.ev) drawEventPanel();
+}
+function poolFor(k) {
+  const { ag, g, c } = evParse(k);
+  return Object.values(S.db.students).filter(s => s.gender === g && (c === 'RR' ? ['U16', 'U18', 'U20'].includes(ageOf(s).ag) : ageOf(s).ag === ag));
+}
+function drawEventPanel() {
+  const k = S.sel.ev, { c } = evParse(k), kind = EV[c].k, slots = slotsFor(c);
+  const ents = Object.values(S.db.entries).filter(e => e.ev === k);
+  const bySlot = Object.fromEntries(ents.map(e => [e.slot, e.index_no]));
+  const pool = poolFor(k);
+  const tr = ix => S.db.trials[k + '#' + ix];
+  const best = ix => tr(ix)?.best ?? null;
+  const interested = ix => (S.db.interests[ix]?.events || []).includes(c);
+  const lower = kind !== 'field';
+  const ranked = pool.filter(s => best(s.index_no) != null).sort((a, b) => lower ? best(a.index_no) - best(b.index_no) : best(b.index_no) - best(a.index_no));
+  const rank = Object.fromEntries(ranked.map((s, i) => [s.index_no, i + 1]));
+  const q = S.sel.q.toLowerCase();
+  const list = pool.filter(s => !q || s.name.toLowerCase().includes(q) || s.index_no.includes(q)).sort((a, b) => (rank[a.index_no] || 999) - (rank[b.index_no] || 999) || (interested(b.index_no) - interested(a.index_no)) || a.name.localeCompare(b.name));
+  const ph = kind === 'field' ? 'மீ' : 'sec / m:ss';
+  $('#evp').innerHTML = `<div class="card" style="margin-top:12px">
+    <div class="h" style="margin-top:0"><div><h2 style="font-size:22px">${esc(evFull(k))}</h2><div class="muted small">${kind === 'field' ? 'அதிக தூரம் சிறந்தது' : 'குறைந்த நேரம் சிறந்தது'} · Pool ${pool.length} · விருப்பம் ★ ${pool.filter(s => interested(s.index_no)).length}</div></div>
+    <div class="row"><button class="btn ghost sm" id="pt" type="button">Trial Sheet (A4)</button>${can('contacts') ? '<button class="btn ghost sm" id="inv" type="button">★ விருப்பமுள்ளோர் Contacts (.vcf)</button>' : ''}</div></div>
+    ${!isRelay(c) ? (() => { const mn = +set('minSel') || 4, mx = slots.length, sel = ents.slice().sort((a, b) => (rank[a.index_no] || 999) - (rank[b.index_no] || 999)); return `<div class="row" style="justify-content:space-between;margin-bottom:6px"><div><b>தெரிவானோர்</b> <span class="tag ${ents.length < mn ? 'warn' : 'ok'}">${ents.length}/${mx}</span> <span class="muted small">குறைந்தது ${mn}, அதிகபட்சம் ${mx}</span></div><button class="btn sm" id="auto" type="button">Trial rank-படி தெரிவு செய் (${mx} வரை)</button></div>
+    <div class="chips">${sel.map(e => { const st = stu(e.index_no); return st ? `<span class="chip on" style="min-height:38px">${rank[e.index_no] ? '#' + rank[e.index_no] + ' ' : ''}${esc(st.name)} <span class="muted small">${esc(st.cls)}</span></span>` : ''; }).join('') || '<span class="muted">இன்னும் யாரும் இல்லை</span>'}</div>
+    <p class="small muted">விருப்பப் படிவம் அனுப்பாதவர்களையும் தெரிவு செய்யலாம். ★ = படிவத்தில் இந்தப் போட்டியை விரும்பியவர்.</p>`; })() : `<div class="slots">${slots.map(sl => { const s = stu(bySlot[sl]); return `<div class="slot ${s ? 'f' : ''}"><div class="k">${SLOT_TA[sl]}</div><div>${s ? esc(s.name) + ` <span class="muted small">${esc(s.cls)}</span>` : '<span class="muted">—</span>'}</div></div>`; }).join('')}</div>`}
+    <div class="row" style="margin:12px 0 4px"><input id="pq" placeholder="தேடு: பெயர் / Index" value="${esc(S.sel.q)}" style="max-width:320px"><span class="muted small">Trial: ${ph} · ${isRelay(c) ? 'Slot-ஐத் தொட்டுத் தெரிவு செய்யவும்' : '"தெரிவு" பொத்தானைத் தொடவும்'}</span></div>
+    <div class="list pool">${list.slice(0, 150).map(s => { const t = tr(s.index_no) || {}; const cnt = indivCount(s.index_no); return `<div class="it" data-ix="${esc(s.index_no)}">
+      <div style="flex:1;min-width:150px"><div class="nm">${rank[s.index_no] ? `<span class="tag bad">#${rank[s.index_no]}</span> ` : ''}${esc(s.name)} ${interested(s.index_no) ? '<span class="star">★</span>' : ''}</div><div class="muted small">${esc(s.cls)} · ${esc(s.index_no)} · ${s.dob ? 'DOB ' + dobShow(s.dob) + (s.dob_ok ? ' ✓' : '') : 'DOB இல்லை'}${!isRelay(c) && c !== 'RR' ? ` · தனிநபர் ${cnt}/${set('maxInd')}` : ''}</div></div>
+      <div class="tri">${['t1', 't2', 't3'].map(f => `<input data-f="${f}" value="${esc(t[f] || '')}" placeholder="${f.toUpperCase()}" aria-label="Trial ${f}">`).join('')}</div>
+      <div style="min-width:62px;text-align:right"><b>${best(s.index_no) != null ? esc(t.best_text || best(s.index_no)) : ''}</b></div>
+      <div class="row" style="gap:4px">${isRelay(c) ? slots.map(sl => `<button type="button" class="sbtn ${bySlot[sl] === s.index_no ? 'on' : ''}" data-slot="${sl}">${sl}</button>`).join('') : `<button type="button" class="sbtn ${ents.some(e => e.index_no === s.index_no) ? 'on' : ''}" data-tog style="min-width:96px">${ents.some(e => e.index_no === s.index_no) ? '✓ தெரிவு' : '+ தெரிவு'}</button>`}</div></div>`; }).join('') || '<div class="empty">இந்தப் பிரிவில் மாணவர்கள் இல்லை</div>'}</div>
+    ${list.length > 150 ? '<div class="muted small">முதல் 150 காட்டப்படுகிறது; தேடலைப் பயன்படுத்தவும்.</div>' : ''}</div>`;
+  $('#pq').addEventListener('input', e => { S.sel.q = e.target.value; const pos = e.target.selectionStart; drawEventPanel(); const n = $('#pq'); n.focus(); n.setSelectionRange(pos, pos); });
+  $('#pt').addEventListener('click', () => printDoc('trial', [k]));
+  $('#auto')?.addEventListener('click', async () => {
+    if (!ranked.length) return toast('முதலில் trial பெறுபேறுகளை இடவும்');
+    let added = 0, skipped = 0; const taken = new Set(ents.map(e => e.index_no)); const used = new Set(ents.map(e => e.slot));
+    for (const s2 of ranked) {
+      if (taken.has(s2.index_no)) continue;
+      const free = slots.find(sl => !used.has(sl)); if (!free) break;
+      if (c !== 'RR' && indivCount(s2.index_no) >= set('maxInd')) { skipped++; continue; }
+      await put('entries', { id: k + '#' + free, ev: k, slot: free, index_no: s2.index_no, rec_by: S.role, at: nowIso() });
+      used.add(free); taken.add(s2.index_no); added++;
+    }
+    toast(`${added} பேர் தெரிவு செய்யப்பட்டனர்${skipped ? ` · ${skipped} பேர் ஏற்கனவே ${set('maxInd')} போட்டிகளில் உள்ளதால் விடப்பட்டனர்` : ''}`, 4000);
+    drawEventPanel(); renderChrome();
+  });
+  $('#inv')?.addEventListener('click', () => vcf(pool.filter(s => interested(s.index_no)), `${EV[c].en} ${evParse(k).ag} ${GEN_S[evParse(k).g]} trials`));
+  $$('.pool .it').forEach(row => {
+    const ix = row.dataset.ix;
+    $$('input[data-f]', row).forEach(inp => inp.addEventListener('change', async () => {
+      const old = tr(ix) || {}; const t = { ...old, id: k + '#' + ix, ev: k, index_no: ix };
+      $$('input[data-f]', row).forEach(x => t[x.dataset.f] = x.value.trim());
+      const nums = ['t1', 't2', 't3'].map(f => ({ v: t[f], n: perfNum(t[f], kind) })).filter(x => x.n != null);
+      const b = nums.length ? nums.reduce((a, x) => (lower ? x.n < a.n : x.n > a.n) ? x : a) : null;
+      t.best = b ? b.n : null; t.best_text = b ? b.v : ''; t.rec_by = S.role; t.at = nowIso();
+      try { if (!t.t1 && !t.t2 && !t.t3) await del('trials', t.id); else await put('trials', t); drawEventPanel(); } catch (e) { }
+    }));
+    $('[data-tog]', row)?.addEventListener('click', async () => {
+      const mine = ents.find(e => e.index_no === ix);
+      if (mine) { await del('entries', mine.id); return drawEventPanel(); }
+      const free = slots.find(sl => !bySlot[sl]);
+      if (!free) return toast(`அதிகபட்சம் ${slots.length} பேர் ஏற்கனவே தெரிவாகிவிட்டனர்`);
+      if (c !== 'RR' && indivCount(ix) >= set('maxInd')) return toast(`${stu(ix).name} ஏற்கனவே ${set('maxInd')} தனிநபர் போட்டிகளில் உள்ளார்`, 3500);
+      await put('entries', { id: k + '#' + free, ev: k, slot: free, index_no: ix, rec_by: S.role, at: nowIso() });
+      drawEventPanel(); renderChrome();
+    });
+    $$('[data-slot]', row).forEach(btn => btn.addEventListener('click', async () => {
+      const sl = btn.dataset.slot, id = k + '#' + sl;
+      if (bySlot[sl] === ix) { await del('entries', id); return drawEventPanel(); }
+      const already = ents.find(e => e.index_no === ix);
+      if (!isRelay(c) && c !== 'RR' && !already && sl !== 'R' && indivCount(ix) >= set('maxInd')) return toast(`${stu(ix).name} ஏற்கனவே ${set('maxInd')} தனிநபர் போட்டிகளில் உள்ளார்`, 3500);
+      if (already) await del('entries', already.id);
+      await put('entries', { id, ev: k, slot: sl, index_no: ix, rec_by: S.role, at: nowIso() });
+      drawEventPanel(); renderChrome();
+    }));
+  });
+}
+
+/* ---------- staff: team games ---------- */
+function pTeams() {
+  const T = S.team; const avail = gamesFor(T.g);
+  if (!avail.includes(T.game)) T.game = avail[0];
+  const G = GAMES[T.game], size = set('squad')[T.game] || 12;
+  const key = `${T.game}|${T.g}|${T.ag}`;
+  const sq = Object.values(S.db.squads).filter(q => q.game === T.game && q.gender === T.g && q.age === T.ag);
+  const inSq = new Set(sq.map(q => q.index_no));
+  const pool = Object.values(S.db.students).filter(s => s.gender === T.g && (T.ag === 'OPEN' || ageOf(s).ag === T.ag) && !inSq.has(s.index_no));
+  const intd = s => (S.db.interests[s.index_no]?.games || []).includes(T.game);
+  pool.sort((a, b) => intd(b) - intd(a) || b.grade - a.grade || a.name.localeCompare(b.name));
+  app.innerHTML = `<div class="h"><h2>Team Games</h2><div class="row"><button class="btn ghost sm" id="ps" type="button">Squad Sheet (A4)</button>${can('contacts') ? '<button class="btn ghost sm" id="sv" type="button">Squad Contacts (.vcf)</button><button class="btn ghost sm" id="iv" type="button">★ விருப்பமுள்ளோர் (.vcf)</button>' : ''}</div></div>
+  <div class="card"><div class="row">${['B', 'G'].map(g => `<button type="button" class="btn sm ${g === T.g ? '' : 'line'}" data-g="${g}">${GEN_S[g]}</button>`).join('')}<select id="tag" style="max-width:160px"><option value="OPEN">Open (எல்லா வயதும்)</option>${AGES.map(a => `<option ${T.ag === a ? 'selected' : ''}>${a}</option>`).join('')}</select></div>
+  <div class="chips" style="margin-top:12px">${avail.map(k => `<button type="button" class="chip ${k === T.game ? 'on' : ''}" data-game="${k}" style="color:${GAMES[k].c}">${ico(k)}<span style="color:var(--ink)">${GAMES[k].ta}</span></button>`).join('')}</div></div>
+  <div class="grid g2" style="margin-top:12px">
+   <section class="card"><div class="sec-t" style="margin-top:0;color:${G.c}">${ico(T.game)} <span style="color:var(--ink)">${G.en} · ${GEN_S[T.g]}</span> <span class="tag ${sq.length > size ? 'bad' : sq.length === size ? 'ok' : 'warn'}">${sq.length}/${size}</span></div>
+     <div class="list">${sq.sort((a, b) => ({ C: 0, VC: 1, P: 2, R: 3 }[a.role] - { C: 0, VC: 1, P: 2, R: 3 }[b.role])).map(q => { const s = stu(q.index_no); return s ? `<div class="it" data-id="${esc(q.id)}"><div style="flex:1"><div class="nm">${esc(s.name)}</div><div class="muted small">${esc(s.cls)} · ${esc(s.index_no)}</div></div><select data-role style="max-width:150px"><option value="P" ${q.role === 'P' ? 'selected' : ''}>Player</option><option value="C" ${q.role === 'C' ? 'selected' : ''}>Captain</option><option value="VC" ${q.role === 'VC' ? 'selected' : ''}>Vice Captain</option><option value="R" ${q.role === 'R' ? 'selected' : ''}>Reserve</option></select><button type="button" class="btn danger sm" data-rm>✕</button></div>` : ''; }).join('') || '<div class="empty">இன்னும் யாரும் இல்லை → வலது பக்கத்திலிருந்து சேர்க்கவும்</div>'}</div></section>
+   <section class="card"><div class="sec-t" style="margin-top:0">சேர்க்க (★ = விருப்பம்)</div><input id="tq" placeholder="தேடு"><div class="list" id="tp" style="max-height:60vh;overflow:auto"></div></section>
+  </div>`;
+  const drawPool = () => { const q = $('#tq').value.toLowerCase(); $('#tp').innerHTML = pool.filter(s => !q || s.name.toLowerCase().includes(q) || s.index_no.includes(q)).slice(0, 120).map(s => `<div class="it"><div style="flex:1"><div class="nm">${esc(s.name)} ${intd(s) ? '<span class="star">★</span>' : ''}</div><div class="muted small">${esc(s.cls)} · ${esc(ageOf(s).ag)}</div></div><button type="button" class="btn sm" data-add="${esc(s.index_no)}">+ சேர்</button></div>`).join('') || '<div class="empty">யாரும் இல்லை</div>'; };
+  $('#tq').addEventListener('input', drawPool); drawPool();
+  $$('[data-g]', app).forEach(b => b.addEventListener('click', () => { T.g = b.dataset.g; render(); }));
+  $$('[data-game]', app).forEach(b => b.addEventListener('click', () => { T.game = b.dataset.game; render(); }));
+  $('#tag').addEventListener('change', e => { T.ag = e.target.value; render(); });
+  $('#tp').addEventListener('click', async e => { const b = e.target.closest('[data-add]'); if (!b) return; if (sq.length >= size) toast(`குறிப்பு: squad அளவு ${size} தாண்டுகிறது`); await put('squads', { id: key + '#' + b.dataset.add, game: T.game, gender: T.g, age: T.ag, index_no: b.dataset.add, role: 'P', rec_by: S.role, at: nowIso() }); render(); });
+  $$('[data-id]', app).forEach(r => { const q = S.db.squads[r.dataset.id]; $('[data-role]', r).addEventListener('change', async e => { await put('squads', { ...q, role: e.target.value }); }); $('[data-rm]', r).addEventListener('click', async () => { await del('squads', q.id); render(); }); });
+  $('#ps').addEventListener('click', () => printDoc('squad', [T.game, T.g, T.ag]));
+  $('#sv')?.addEventListener('click', () => vcf(sq.map(q => stu(q.index_no)).filter(Boolean), `${G.en} ${GEN_S[T.g]} squad`));
+  $('#iv')?.addEventListener('click', () => vcf(Object.values(S.db.students).filter(s => s.gender === T.g && intd(s)), `${G.en} ${GEN_S[T.g]} interested`));
+}
+
+/* ---------- staff: march past ---------- */
+function pMarch() {
+  const m = JSON.parse(JSON.stringify(set('march')));
+  const used = new Set([m.lead, ...m.rows.flat()].filter(Boolean));
+  const slot = (ix, i, j) => { const s = stu(ix); return `<button type="button" class="pslot ${s ? 'f' : ''}" data-i="${i}" data-j="${j}">${s ? `${esc(s.name)}<span class="muted small">${esc(s.cls)}</span>` : `<span class="muted">${i < 0 ? 'தலைவர்' : 'வரிசை ' + (i + 1) + '·' + (j + 1)}</span>`}</button>`; };
+  app.innerHTML = `<div class="h"><h2>அணிநடை (March Past)</h2><div class="row"><span class="tag ${used.size === 25 ? 'ok' : 'warn'}">${used.size}/25</span><button class="btn ghost sm" id="pm" type="button">Formation (A4)</button>${can('contacts') ? '<button class="btn ghost sm" id="mv" type="button">Contacts (.vcf)</button>' : ''}</div></div>
+  <div class="card"><p class="muted small" style="margin-top:0">1 தலைவர் + 3 நேர் வரிசைகள் × 8 = 25 பேர். முன் பக்கம் மேலே. ஒவ்வொரு இடத்தையும் தொட்டு மாணவரைத் தெரிவு செய்யவும்.</p>
+  <div class="lead">${slot(m.lead, -1, 0)}</div>
+  <div class="parade">${m.rows.map((r, i) => `<div class="prow">${r.map((ix, j) => slot(ix, i, j)).join('')}</div>`).join('')}</div></div>`;
+  $$('.pslot', app).forEach(b => b.addEventListener('click', () => {
+    const i = +b.dataset.i, j = +b.dataset.j;
+    pickStudent(s => !used.has(s.index_no) && s.grade >= 6, i < 0 ? 'அணிநடை தலைவர்' : `வரிசை ${i + 1}, இடம் ${j + 1}`, async ix => { if (i < 0) m.lead = ix; else m.rows[i][j] = ix; await putSetting('march', m); render(); });
+  }));
+  $('#pm').addEventListener('click', () => printDoc('march', []));
+  $('#mv')?.addEventListener('click', () => vcf([...used].map(stu).filter(Boolean), 'March Past'));
+}
+
+/* ---------- staff: numbers ---------- */
+function pNumbers() {
+  const ath = athletes().sort((a, b) => (AGES.indexOf(ageOf(a).ag) - AGES.indexOf(ageOf(b).ag)) || a.gender.localeCompare(b.gender) || a.name.localeCompare(b.name));
+  const cnt = {}; ath.forEach(s => s.comp_no && (cnt[s.comp_no] = (cnt[s.comp_no] || 0) + 1));
+  Object.values(S.db.students).forEach(s => { if (s.comp_no && !ath.includes(s)) cnt[s.comp_no] = (cnt[s.comp_no] || 0) + 1; });
+  const ed = can('numbers');
+  app.innerHTML = `<div class="h"><h2>போட்டியாளர் இலக்கங்கள்</h2><div class="row"><button class="btn ghost sm" id="pb" type="button">எல்லா Bibs (A4)</button><button class="btn ghost sm" id="pl" type="button">Number List (A4)</button></div></div>
+  <div class="card"><div class="row">${ed ? `<label class="small">தொடக்க இலக்கம் <input id="sn" type="number" value="${esc(set('startNo'))}" style="width:110px;display:inline-block"></label><button class="btn sm" id="aa" type="button">இலக்கம் இல்லாதோருக்கு Auto-assign</button>` : ''}
+  ${S.role === 'admin' ? `<label class="row small"><input type="checkbox" id="pubn" style="width:22px;min-height:22px" ${set('publishNumbers') ? 'checked' : ''}> மாணவர் பக்கத்தில் இலக்கங்களை வெளியிடு (Publish)</label>` : `<span class="tag ${set('publishNumbers') ? 'ok' : 'grey'}">${set('publishNumbers') ? 'வெளியிடப்பட்டது' : 'இன்னும் வெளியிடவில்லை'}</span>`}</div>
+  <p class="muted small">தெரிவான எல்லா வீரர்களும் (athletics, team games, march past) ஒருவருக்கு ஒரு இலக்கம். பாடசாலை வழங்கும் இலக்கங்களையும் நேரடியாக இடலாம்.</p>
+  <div class="list">${ath.map(s => `<div class="it"><div style="flex:1"><div class="nm">${esc(s.name)}</div><div class="muted small">${esc(s.cls)} · ${esc(ageOf(s).ag)} ${GEN_S[s.gender]} · ${entriesOf(s.index_no).length + squadsOf(s.index_no).length} தெரிவுகள்</div></div><input data-ix="${esc(s.index_no)}" value="${esc(s.comp_no || '')}" style="max-width:110px;${cnt[s.comp_no] > 1 ? 'border-color:var(--bad);background:var(--badbg)' : ''}" ${ed ? '' : 'disabled'} aria-label="Competitor number">${cnt[s.comp_no] > 1 ? '<span class="tag bad">இரட்டை!</span>' : ''}</div>`).join('') || '<div class="empty">இன்னும் தெரிவான வீரர்கள் இல்லை</div>'}</div></div>`;
+  $$('input[data-ix]', app).forEach(inp => inp.addEventListener('change', async () => { const s = stu(inp.dataset.ix); await put('students', { ...s, comp_no: inp.value.trim() }); render(); }));
+  $('#aa')?.addEventListener('click', async () => {
+    let n = +$('#sn').value || 101; await putSetting('startNo', n);
+    const usedN = new Set(Object.values(S.db.students).map(s => s.comp_no).filter(Boolean));
+    let c = 0; for (const s of ath) { if (s.comp_no) continue; while (usedN.has(String(n))) n++; usedN.add(String(n)); await put('students', { ...s, comp_no: String(n) }); c++; }
+    toast(`${c} பேருக்கு இலக்கம் வழங்கப்பட்டது`); render();
+  });
+  $('#pubn')?.addEventListener('change', async e => { await putSetting('publishNumbers', e.target.checked); toast(e.target.checked ? 'மாணவர்கள் இப்போது தங்கள் இலக்கத்தைப் பார்க்கலாம்' : 'மறைக்கப்பட்டது'); });
+  $('#pb').addEventListener('click', () => printDoc('bib', ath.filter(s => s.comp_no).map(s => s.index_no)));
+  $('#pl').addEventListener('click', () => printDoc('numlist', []));
+}
+
+/* ---------- staff: results ---------- */
+function allEventKeys() { const out = []; AGES.forEach(ag => ['B', 'G'].forEach(g => eventsFor(ag, g).forEach(c => out.push(evKey(ag, g, c))))); return out; }
+function pResults() {
+  const R = S.res;
+  app.innerHTML = `<div class="h"><h2>Results & Points</h2><div class="row"><button class="btn ghost sm" id="pr" type="button">Results Sheet (A4)</button></div></div>
+  <div class="row" style="margin-bottom:12px">${[['rec', 'பதிவு செய் (Record)'], ['cmp', 'ஒப்பீடு (Teacher vs Student)'], ['pts', 'Points']].map(([k, t]) => `<button type="button" class="btn sm ${R.tab === k ? '' : 'line'}" data-tab="${k}">${t}</button>`).join('')}</div><div id="rp"></div>`;
+  $$('[data-tab]', app).forEach(b => b.addEventListener('click', () => { R.tab = b.dataset.tab; render(); }));
+  $('#pr').addEventListener('click', () => printDoc('results', []));
+  if (R.tab === 'rec') recPanel(); else if (R.tab === 'cmp') cmpPanel(); else pPointsStaff();
+}
+function recPanel() {
+  const R = S.res, src = can('official') ? 'official' : 'leader';
+  const isGame = R.ag === 'GAMES';
+  const opts = isGame ? Object.keys(GAMES).flatMap(k => ['B', 'G'].filter(g => (set('gameGen')[k] || 'BG').includes(g)).map(g => `G|${g}|OPEN|${k}`)) : eventsFor(R.ag, R.g).map(c => evKey(R.ag, R.g, c));
+  if (!opts.includes(R.ev)) R.ev = opts[0] || '';
+  const ents = isGame ? [] : Object.values(S.db.entries).filter(e => e.ev === R.ev).map(e => stu(e.index_no)).filter(Boolean);
+  const mine = p => S.db.results[`${R.ev}#${src}#${p}`];
+  $('#rp').innerHTML = `<div class="card"><p class="small muted" style="margin-top:0">நீங்கள் பதிவு செய்வது: <b>${src === 'official' ? 'Official (ஆசிரியர்) – Points-க்கு கணக்கிடப்படும்' : 'Student record – ஒப்பீட்டுக்கு மட்டும்'}</b>. Ruby House மாணவர் பெற்ற இடத்தை மட்டும் பதியவும்.</p>
+  <div class="row">${[...AGES, 'GAMES'].map(a => `<button type="button" class="btn sm ${R.ag === a ? '' : 'line'}" data-rag="${a}">${a === 'GAMES' ? 'Team Games' : a}</button>`).join('')}${isGame ? '' : ['B', 'G'].map(g => `<button type="button" class="btn sm ${R.g === g ? '' : 'line'}" data-rg="${g}">${GEN_S[g]}</button>`).join('')}</div>
+  <select id="rev" style="margin-top:10px">${opts.map(k => `<option value="${esc(k)}" ${k === R.ev ? 'selected' : ''}>${esc(evFull(k))}</option>`).join('')}</select>
+  <table style="margin-top:10px"><tr><th>இடம்</th><th>மாணவர்(கள்)</th><th>நேரம் / தூரம்</th><th></th></tr>
+  ${[1, 2, 3, 4].map(p => { const r = mine(p) || {}; return `<tr data-p="${p}"><td><b>${p}</b></td><td><input list="rl" data-n value="${esc(r.names || '')}" placeholder="${isGame ? 'Ruby team' : 'பெயர்'}"></td><td><input data-v value="${esc(r.perf || '')}" style="max-width:130px"></td><td><button type="button" class="btn sm" data-s>Save</button> ${r.names ? '<button type="button" class="btn danger sm" data-d>✕</button>' : ''}</td></tr>`; }).join('')}</table>
+  <datalist id="rl">${ents.map(s => `<option value="${esc(s.name)}">`).join('')}${isGame ? '<option value="Ruby House">' : ''}</datalist></div>`;
+  $$('[data-rag]').forEach(b => b.addEventListener('click', () => { R.ag = b.dataset.rag; R.ev = ''; recPanel(); }));
+  $$('[data-rg]').forEach(b => b.addEventListener('click', () => { R.g = b.dataset.rg; R.ev = ''; recPanel(); }));
+  $('#rev').addEventListener('change', e => { R.ev = e.target.value; recPanel(); });
+  $$('#rp tr[data-p]').forEach(tr => {
+    const p = +tr.dataset.p, id = `${R.ev}#${src}#${p}`;
+    $('[data-s]', tr).addEventListener('click', async () => { const names = $('[data-n]', tr).value.trim(); if (!names) return toast('பெயரை இடவும்'); await put('results', { id, ev: R.ev, place: p, names, perf: $('[data-v]', tr).value.trim(), source: src, rec_by: S.role, at: nowIso() }); toast('Save ✓'); recPanel(); });
+    $('[data-d]', tr)?.addEventListener('click', async () => { await del('results', id); recPanel(); });
+  });
+}
+function cmpPanel() {
+  const by = {}; Object.values(S.db.results).forEach(r => { const k = r.ev + '#' + r.place; (by[k] = by[k] || {})[r.source] = r; });
+  const keys = Object.keys(by).sort();
+  const norm = v => String(v || '').toLowerCase().replace(/\s+/g, ' ').trim();
+  let bad = 0;
+  const rows = keys.map(k => { const o = by[k].official, l = by[k].leader; const okN = o && l ? norm(o.names) === norm(l.names) : null; const okP = o && l ? norm(o.perf) === norm(l.perf) : null; if (okN === false || okP === false || !o || !l) bad++; const r = o || l; return `<tr><td>${esc(evFull(r.ev))}</td><td>${r.place}</td><td class="${okN === false ? 'x' : okN ? 'v' : ''}">${esc(o?.names || '—')}</td><td class="${okN === false ? 'x' : okN ? 'v' : ''}">${esc(l?.names || '—')}</td><td class="${okP === false ? 'x' : ''}">${esc(o?.perf || '')}</td><td class="${okP === false ? 'x' : ''}">${esc(l?.perf || '')}</td><td>${!o ? '<span class="tag warn">Official இல்லை</span>' : !l ? '<span class="tag grey">Student இல்லை</span>' : okN && okP ? '<span class="tag ok">✓ சரி</span>' : '<span class="tag bad">வேறுபாடு</span>'}</td></tr>`; }).join('');
+  $('#rp').innerHTML = `<div class="card"><p class="small muted" style="margin-top:0">ஆசிரியர் பதிவு (Official) மற்றும் மாணவர் பதிவு (Student) அருகருகே. சிவப்பு = வேறுபாடு; ஆசிரியர் சரிபார்த்து Official-ஐ உறுதி செய்யவும். <b>${bad}</b> சரிபார்க்க வேண்டியவை.</p>
+  <div class="scroll"><table class="cmp"><tr><th>போட்டி</th><th>இடம்</th><th>Official பெயர்</th><th>Student பெயர்</th><th>Official perf</th><th>Student perf</th><th>நிலை</th></tr>${rows || '<tr><td colspan="7" class="muted">இன்னும் பதிவுகள் இல்லை</td></tr>'}</table></div></div>`;
+}
+function pPointsStaff() {
+  const t = totals(); const max = Math.max(1, ...Object.values(t.by));
+  $('#rp').innerHTML = `<div class="grid g2"><div class="kpi"><span>Ruby House மொத்தம்</span><b>${t.all}</b><span class="small">Official மட்டும்</span></div><div class="card">${Object.entries(t.by).sort((a, b) => b[1] - a[1]).map(([k, v]) => `<div style="margin:6px 0"><div class="row" style="justify-content:space-between"><span>${esc(k)}</span><b>${v}</b></div><div class="bar"><i style="width:${v / max * 100}%"></i></div></div>`).join('') || '<div class="empty">இன்னும் இல்லை</div>'}</div></div>`;
+}
+
+/* ---------- staff: news ---------- */
+function pNews() {
+  const l = Object.values(S.db.news).sort((a, b) => (b.pinned - a.pinned) || String(b.at).localeCompare(String(a.at)));
+  const ed = can('news');
+  app.innerHTML = `<div class="h"><h2>News & Updates</h2>${ed ? '<button class="btn sm" id="nn" type="button">+ புதிய செய்தி</button>' : ''}</div>
+  <div class="card news">${l.map(n => `<div class="n">${n.pinned ? '<div class="pin">📌 முக்கியம்</div>' : ''}<b>${esc(n.title)}</b><div class="muted small">${fmtDate(n.at)}</div><div style="white-space:pre-wrap">${esc(n.body)}</div>${ed ? `<div class="row" style="margin-top:6px"><button type="button" class="btn line sm" data-e="${esc(n.id)}">திருத்து</button><button type="button" class="btn danger sm" data-x="${esc(n.id)}">நீக்கு</button></div>` : ''}</div>`).join('') || '<div class="empty">செய்திகள் இல்லை</div>'}</div>`;
+  const edit = n => modal(`<h3>${n ? 'திருத்து' : 'புதிய செய்தி'}</h3><label class="f">தலைப்பு</label><input id="nt" value="${esc(n?.title || '')}"><label class="f">விபரம்</label><textarea id="nb" style="min-height:150px">${esc(n?.body || '')}</textarea><label class="row small" style="margin-top:8px"><input type="checkbox" id="np" style="width:22px;min-height:22px" ${n?.pinned ? 'checked' : ''}> மேலே pin செய் (முக்கியம்)</label><div class="row" style="margin-top:12px"><button class="btn" id="ns" type="button">வெளியிடு</button><button class="btn line" data-close type="button">மூடு</button></div>`, (b, close) => $('#ns', b).addEventListener('click', async () => { const t = $('#nt', b).value.trim(); if (!t) return toast('தலைப்பு தேவை'); await put('news', { id: n?.id || ('n' + Date.now()), title: t, body: $('#nb', b).value.trim(), pinned: $('#np', b).checked, at: n?.at || nowIso() }); close(); render(); }));
+  $('#nn')?.addEventListener('click', () => edit(null));
+  $$('[data-e]', app).forEach(b => b.addEventListener('click', () => edit(S.db.news[b.dataset.e])));
+  $$('[data-x]', app).forEach(b => b.addEventListener('click', () => confirmBox('இந்தச் செய்தியை நீக்கவா?', async () => { await del('news', b.dataset.x); render(); })));
+}
+
+/* ---------- admin: settings ---------- */
+function pConfig() {
+  const p = set('points'), sq = set('squad'), gg = set('gameGen'), mtx = matrix(), meet = set('meet');
+  app.innerHTML = `<div class="h"><h2>Settings (Admin)</h2></div>
+  <div class="grid g2">
+   <section class="card"><div class="sec-t" style="margin-top:0">போட்டி விபரம்</div>
+    <label class="f">திகதி</label><input id="md" value="${esc(meet.date)}" placeholder="உ-ம் 2027 பெப்ரவரி 5"><label class="f">இடம்</label><input id="mv" value="${esc(meet.venue)}">
+    <div class="sec-t">Points (1st, 2nd, 3rd, 4th)</div>
+    ${[['ind', 'தனிநபர்'], ['relay', 'அஞ்சலோட்டம்'], ['game', 'குழு விளையாட்டு']].map(([k, t]) => `<label class="f">${t}</label><div class="row">${[0, 1, 2, 3].map(i => `<input type="number" data-pk="${k}" data-pi="${i}" value="${p[k][i] ?? 0}" style="width:70px">`).join('')}</div>`).join('')}
+    <label class="f">ஒரு மாணவருக்கு அதிகபட்ச தனிநபர் போட்டிகள்</label><input id="mx" type="number" value="${set('maxInd')}" style="width:90px">
+    <label class="f">ஒவ்வொரு தனிநபர் போட்டிக்கும் தெரிவு செய்ய வேண்டியோர் (குறைந்தது – அதிகபட்சம்)</label><div class="row"><input id="mns" type="number" min="1" value="${set('minSel')}" style="width:80px"> – <input id="mxs2" type="number" min="1" max="10" value="${set('maxSel')}" style="width:80px"></div>
+    <label class="row small" style="margin-top:10px"><input type="checkbox" id="rrg" style="width:22px;min-height:22px" ${set('rrGirls') ? 'checked' : ''}> Road Race-இல் Girls-உம் (U16–U20)</label>
+    <div class="row" style="margin-top:12px"><button class="btn" id="sv1" type="button">Save</button></div>
+   </section>
+   <section class="card"><div class="sec-t" style="margin-top:0">Team Games: squad அளவு & பால்</div>
+    <table>${Object.entries(GAMES).map(([k, g]) => `<tr><td style="color:${g.c}">${ico(k)}</td><td>${g.ta}</td><td><input type="number" data-sq="${k}" value="${sq[k] || 12}" style="width:70px"></td><td><select data-gg="${k}" style="width:130px"><option value="B" ${gg[k] === 'B' ? 'selected' : ''}>Boys</option><option value="G" ${gg[k] === 'G' ? 'selected' : ''}>Girls</option><option value="BG" ${gg[k] === 'BG' ? 'selected' : ''}>இருவரும்</option></select></td></tr>`).join('')}</table>
+    <div class="row" style="margin-top:12px"><button class="btn" id="sv2" type="button">Save</button></div>
+   </section>
+  </div>
+  <section class="card" id="mxs" style="margin-top:12px"><div class="sec-t" style="margin-top:0">போட்டி அட்டவணை (Events per age group)</div><p class="small muted" style="margin-top:0">Document-இன்படி அமைக்கப்பட்டுள்ளது. விளையாட்டுக் குழு மாற்றினால் இங்கே தொட்டு மாற்றவும்.</p>
+   ${AGES.flatMap(ag => ['B', 'G'].map(g => `<div style="margin:10px 0"><b>${ag} ${GEN_S[g]}</b><div class="chips" style="margin-top:4px">${EV_ORDER.map(c => `<button type="button" class="chip ${(mtx[ag + '|' + g] || []).includes(c) ? 'on' : ''}" data-mx="${ag}|${g}" data-c="${c}" style="min-height:36px;padding:4px 10px;font-size:13px">${esc(EV[c].ta)}</button>`).join('')}</div></div>`)).join('')}
+   <div class="row"><button class="btn" id="sv3" type="button">Save அட்டவணை</button><button class="btn line" id="rs3" type="button">Document-படி மீட்டமை</button></div></section>
+  <div class="grid g2" style="margin-top:12px">
+   <section class="card"><div class="sec-t" style="margin-top:0">${ico('form')} Passwords</div>
+   ${LIVE ? `<p class="small muted" style="margin-top:0">ஒவ்வொரு login-க்கும் புதிய password (குறைந்தது 10 எழுத்து). இது server-இல் encrypt செய்யப்படும்.</p>${['admin', 'teacher', 'leader'].map(r => `<label class="f">${ROLE_TA[r]}</label><div class="row"><input type="password" data-pw="${r}" autocomplete="new-password" style="max-width:260px"><button type="button" class="btn sm" data-pws="${r}">மாற்று</button></div>`).join('')}` : '<p class="small muted">DEMO mode-இல் passwords இல்லை. Supabase இணைத்த பின் இங்கே மாற்றலாம்.</p>'}</section>
+   <section class="card"><div class="sec-t" style="margin-top:0">Backup</div><p class="small muted" style="margin-top:0">எல்லா data-வையும் ஒரு file-ஆக சேமிக்கவும் (வாரம் ஒருமுறை பரிந்துரை).</p><div class="row"><button class="btn ghost" id="bk" type="button">Backup (.json)</button>${!LIVE ? '<button class="btn danger" id="rst" type="button">Demo data-வை மீட்டமை</button>' : ''}</div>
+   <div class="sec-t">Activity Log</div><div class="small" style="max-height:260px;overflow:auto">${(S.db.log || []).slice(0, 120).map(l => `<div>${fmtDate(l.at)} ${new Date(l.at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })} · <b>${esc(l.who)}</b> · ${esc(l.what || (l.tbl + ' ' + l.op + ' ' + (l.row_id || '')))}</div>`).join('') || '<span class="muted">இல்லை</span>'}</div></section>
+  </div>`;
+  $('#sv1').addEventListener('click', async () => {
+    const np = { ind: [], relay: [], game: [] }; $$('[data-pk]').forEach(i => np[i.dataset.pk][+i.dataset.pi] = +i.value || 0);
+    await putSetting('points', np); await putSetting('maxInd', +$('#mx').value || 3); await putSetting('minSel', +$('#mns').value || 4); await putSetting('maxSel', Math.min(10, +$('#mxs2').value || 8)); await putSetting('rrGirls', $('#rrg').checked);
+    await putSetting('meet', { ...meet, date: $('#md').value.trim(), venue: $('#mv').value.trim() }); toast('Save ✓');
+  });
+  $('#sv2').addEventListener('click', async () => { const s2 = {}, g2 = {}; $$('[data-sq]').forEach(i => s2[i.dataset.sq] = +i.value || 0); $$('[data-gg]').forEach(i => g2[i.dataset.gg] = i.value); await putSetting('squad', s2); await putSetting('gameGen', g2); toast('Save ✓'); });
+  $('#mxs').addEventListener('click', e => { const c = e.target.closest('[data-mx]'); if (c) c.classList.toggle('on'); });
+  $('#sv3').addEventListener('click', async () => { const m = {}; AGES.forEach(ag => ['B', 'G'].forEach(g => m[ag + '|' + g] = [])); $$('[data-mx].on').forEach(c => m[c.dataset.mx].push(c.dataset.c)); await putSetting('matrix', m); toast('அட்டவணை Save ✓'); });
+  $('#rs3').addEventListener('click', () => confirmBox('Document-இல் உள்ள அட்டவணைக்கு மீட்டமைக்கவா?', async () => { await putSetting('matrix', DEF_MATRIX); render(); }));
+  $$('[data-pws]').forEach(b => b.addEventListener('click', async () => { const r = b.dataset.pws, v = $(`[data-pw="${r}"]`).value; if (v.length < 10) return toast('குறைந்தது 10 எழுத்துகள் தேவை'); const { error } = await sb.rpc('admin_set_password', { p_role: r, p_password: v }); if (error) return toast(error.message, 4000); $(`[data-pw="${r}"]`).value = ''; toast(`${ROLE_TA[r]} password மாற்றப்பட்டது ✓`); }));
+  $('#bk').addEventListener('click', () => download(`Ruby_backup_${today()}.json`, JSON.stringify(S.db, null, 1), 'application/json'));
+  $('#rst')?.addEventListener('click', () => confirmBox('Demo-வில் செய்த எல்லா மாற்றங்களும் அழியும். தொடரவா?', () => { localStorage.removeItem(DKEY); S.db = demoSeed(); demoSave(); render(); }));
+}
+
+/* ================= PRINT (A4) ================= */
+const LOGO = 'logo.png';
+function ph(title) { return `<div class="ph"><img src="${LOGO}" alt=""><div><div class="a">Ruby House · ${esc(title)}</div><div class="b">Baduriya Central College – Mawanella · ${esc(set('meet').title)}${set('meet').date ? ' · ' + esc(set('meet').date) : ''}</div></div></div>`; }
+function printDoc(type, args) {
+  let pages = [], land = false, title = 'A4';
+  if (type === 'card') { title = 'Athlete Card'; pages = args.map(ix => { const s = stu(ix), a = ageOf(s); return `<div class="page">${ph('Athlete Card')}<div style="display:flex;gap:16px;align-items:center"><div style="flex:1"><div style="font-size:20pt;font-weight:700">${esc(s.name)}</div><div>Index No: <b>${esc(s.index_no)}</b> · Class: <b>${esc(s.cls)}</b> · ${GEN_S[s.gender]} · Age group: <b>${esc(a.ag)}</b>${a.est ? ' (est.)' : ''}</div><div>Date of birth: ${dobShow(s.dob) || '__________'}</div></div><div style="border:3px solid #c8102e;border-radius:10px;padding:8px 18px;text-align:center"><div style="font-size:9pt">Competitor No</div><div style="font-family:'Baloo Thambi 2';font-weight:800;font-size:40pt;line-height:1">${esc(s.comp_no || '—')}</div></div></div>
+      <h3 style="margin:16px 0 6px">Events</h3><table><tr><th>#</th><th>Event</th><th>Age / Gender</th><th>Position</th><th>Result</th></tr>${entriesOf(ix).map((e, i) => { const p = evParse(e.ev); return `<tr><td>${i + 1}</td><td>${esc(EV[p.c]?.en)}</td><td>${p.ag} ${GEN_S[p.g]}</td><td>${esc(slotEn(e.slot))}</td><td></td></tr>`; }).join('') || '<tr><td colspan="5">—</td></tr>'}</table>
+      <h3 style="margin:16px 0 6px">Team Games</h3><table><tr><th>Game</th><th>Role</th><th>Age</th></tr>${squadsOf(ix).map(q => `<tr><td>${esc(GAMES[q.game].en)}</td><td>${{ C: 'Captain', VC: 'Vice Captain', P: 'Player', R: 'Reserve' }[q.role]}</td><td>${q.age === 'OPEN' ? 'Open' : esc(q.age)}</td></tr>`).join('') || '<tr><td colspan="3">—</td></tr>'}</table>
+      <div class="box2" style="margin-top:16px;font-size:10pt">Report to the call room 30 minutes before each event. Wear your competitor number on the chest and back. Warm up properly and bring drinking water.</div>
+      <div class="sig"><div>Athlete</div><div>Age group In-Charge</div><div>House Master / Mistress</div></div></div>`; }); }
+  if (type === 'consent') { title = 'Consent Form'; pages = args.map(ix => { const s = stu(ix); const evs = [...entriesOf(ix).map(e => EV[evParse(e.ev).c]?.en), ...squadsOf(ix).map(q => GAMES[q.game].en)].join(', '); const slip = `<div class="box2"><div style="font-weight:700;font-size:13pt;text-align:center">RUBY HOUSE – PARENT CONSENT & MEDICAL FORM</div>
+      <p>Student's name: <b>${esc(s.name)}</b><br>Index No: <b>${esc(s.index_no)}</b> · Class: <b>${esc(s.cls)}</b> · Date of birth: <b>${dobShow(s.dob) || '__________'}</b></p>
+      <p>Events / games: ${esc(evs) || '<span class="line" style="display:inline-block;width:70%"></span>'}</p>
+      <p>Medical conditions (asthma, heart, fits, recent injury, allergies, regular medicine):</p><div class="line"></div><div class="line"></div>
+      <p>Parent / guardian's name: ____________________________ WhatsApp: ________________<br>Emergency contact (name & phone): ______________________________________</p>
+      <p style="font-size:9.5pt">I give permission for my child to take part in the above events, practices and the Inter House Sports Meet 2027. I agree that the school may give first aid if needed, and I will be contacted in an emergency.</p>
+      <p>Parent / guardian signature: ______________________ Date: ____________</p></div>`; return `<div class="page">${ph('Parent Consent')}${slip}<div class="cut"></div>${slip}</div>`; }); }
+  if (type === 'bib') { title = 'Bibs'; land = true; pages = args.map(ix => { const s = stu(ix), a = ageOf(s); return `<div class="page land"><div class="bib"><img src="${LOGO}" style="height:34mm" alt=""><div class="n">${esc(s.comp_no)}</div><div style="font-size:22pt;font-weight:700">${esc(s.name)}</div><div style="font-size:14pt">Ruby House · ${esc(a.ag)} ${GEN_S[s.gender]}</div></div></div>`; }); }
+  if (type === 'numlist') { title = 'Number List'; const l = athletes().filter(s => s.comp_no).sort((a, b) => (+a.comp_no || 0) - (+b.comp_no || 0)); const chunks = []; for (let i = 0; i < Math.max(1, l.length); i += 32) chunks.push(l.slice(i, i + 32)); pages = chunks.map(ch => `<div class="page">${ph('Competitor Numbers')}<table><tr><th>No</th><th>Name</th><th>Index</th><th>Class</th><th>Age / Gender</th><th>Events</th></tr>${ch.map(s => `<tr><td><b>${esc(s.comp_no)}</b></td><td>${esc(s.name)}</td><td>${esc(s.index_no)}</td><td>${esc(s.cls)}</td><td>${esc(ageOf(s).ag)} ${GEN_S[s.gender]}</td><td>${[...entriesOf(s.index_no).map(e => evParse(e.ev).c), ...squadsOf(s.index_no).map(q => q.game)].join(', ')}</td></tr>`).join('')}</table></div>`); }
+  if (type === 'entry') { const [ag, g] = args; title = `Entry Sheet ${ag} ${GEN_S[g]}`; const evs = eventsFor(ag, g); const nm = (k, sl) => { const e = S.db.entries[k + '#' + sl]; const s = e && stu(e.index_no); return s ? `${esc(s.name)}<br><small>${esc(s.index_no)}${s.comp_no ? ' · #' + esc(s.comp_no) : ''}</small>` : ''; };
+    const selOf = k => Object.values(S.db.entries).filter(e => e.ev === k).sort((a, b) => (+a.slot.slice(1) || 0) - (+b.slot.slice(1) || 0)).map(e => stu(e.index_no)).filter(Boolean);
+    pages = [`<div class="page">${ph(`Event Entry Sheet – ${ag} ${GEN_S[g]}`)}<table><tr><th>Code</th><th>Event</th><th>Selected students (${set('minSel')}–${set('maxSel')})</th><th>No.</th><th>Place / Result</th></tr>${evs.filter(c => !isRelay(c)).map(c => { const l = selOf(evKey(ag, g, c)); return `<tr><td>${c}</td><td>${esc(EV[c].en)}</td><td style="font-size:9pt">${l.map((st, i) => `${i + 1}. ${esc(st.name)} (${esc(st.index_no)}${st.comp_no ? ' · #' + esc(st.comp_no) : ''})`).join('<br>')}</td><td>${l.length}</td><td></td></tr>`; }).join('')}</table>
+      ${evs.filter(isRelay).length ? `<table style="margin-top:12px"><tr><th>Code</th><th>Relay</th><th>Runner 1</th><th>Runner 2</th><th>Runner 3</th><th>Runner 4</th><th>Reserve 1</th><th>Reserve 2</th></tr>${evs.filter(isRelay).map(c => { const k = evKey(ag, g, c); return `<tr><td>${c}</td><td>${esc(EV[c].en)}</td>${['L1', 'L2', 'L3', 'L4', 'R1', 'R2'].map(sl => `<td>${nm(k, sl)}</td>`).join('')}</tr>`; }).join('')}</table>` : ''}<div class="sig"><div>Athletics In-Charge</div><div>House Master / Mistress</div></div></div>`]; }
+  if (type === 'trial') { const k = args[0], { c } = evParse(k); title = 'Trial Sheet'; const pool = poolFor(k); const lower = EV[c].k !== 'field'; const rows = pool.map(s => ({ s, t: S.db.trials[k + '#' + s.index_no] })).sort((a, b) => ((a.t?.best ?? null) == null) - ((b.t?.best ?? null) == null) || (lower ? (a.t?.best - b.t?.best) : (b.t?.best - a.t?.best)) || ((S.db.interests[b.s.index_no]?.events || []).includes(c) - (S.db.interests[a.s.index_no]?.events || []).includes(c))).slice(0, 60);
+    const ents = Object.values(S.db.entries).filter(e => e.ev === k); const slot = ix => ents.find(e => e.index_no === ix)?.slot || '';
+    const chunks = []; for (let i = 0; i < Math.max(1, rows.length); i += 28) chunks.push(rows.slice(i, i + 28));
+    pages = chunks.map((ch, ci) => `<div class="page">${ph('Selection Trial Sheet')}<div style="margin-bottom:8px">Event: <b>${esc(EV[c].en)} (${c})</b> · Age group: <b>${evParse(k).ag}</b> · <b>${GEN_S[evParse(k).g]}</b> · Date: __________ · Judge: ______________</div><table><tr><th>No</th><th>Student</th><th>Index</th><th>Class</th><th>Trial 1</th><th>Trial 2</th><th>Trial 3</th><th>Best</th><th>Rank</th><th>Selected</th></tr>${ch.map((r, i) => `<tr><td>${ci * 28 + i + 1}</td><td>${esc(r.s.name)}${(S.db.interests[r.s.index_no]?.events || []).includes(c) ? ' ★' : ''}</td><td>${esc(r.s.index_no)}</td><td>${esc(r.s.cls)}</td><td>${esc(r.t?.t1 || '')}</td><td>${esc(r.t?.t2 || '')}</td><td>${esc(r.t?.t3 || '')}</td><td>${esc(r.t?.best_text || '')}</td><td>${r.t?.best != null ? ci * 28 + i + 1 : ''}</td><td>${esc(slot(r.s.index_no))}</td></tr>`).join('')}</table></div>`); }
+  if (type === 'squad') { const [game, g, ag] = args; title = 'Squad Sheet'; const sq = Object.values(S.db.squads).filter(q => q.game === game && q.gender === g && q.age === ag); pages = [`<div class="page">${ph(`Team Squad – ${GAMES[game].en} (${game})`)}<div style="margin-bottom:8px">${GEN_S[g]} · Age group: ${ag === 'OPEN' ? 'Open' : ag} · In-Charge: ____________________</div><table><tr><th>No</th><th>Student</th><th>Index</th><th>Class</th><th>Age</th><th>Comp No</th><th>Role</th></tr>${sq.map((q, i) => { const s = stu(q.index_no); return s ? `<tr><td>${i + 1}</td><td>${esc(s.name)}</td><td>${esc(s.index_no)}</td><td>${esc(s.cls)}</td><td>${esc(ageOf(s).ag)}</td><td>${esc(s.comp_no || '')}</td><td>${{ C: 'Captain', VC: 'Vice Captain', P: 'Player', R: 'Reserve' }[q.role]}</td></tr>` : ''; }).join('') || '<tr><td colspan="7">—</td></tr>'}</table><div class="sig"><div>Team In-Charge</div><div>House Master / Mistress</div></div></div>`]; }
+  if (type === 'march') { title = 'March Past'; const m = set('march'); const nm = ix => { const s = stu(ix); return s ? `<b>${esc(s.name)}</b><br><small>${esc(s.cls)}</small>` : '&nbsp;'; }; pages = [`<div class="page land">${ph('March Past Formation')}<p style="text-align:center">▲ FRONT ▲</p><table style="width:40%;margin:0 auto 14px"><tr><th>Leader</th></tr><tr><td style="text-align:center;height:16mm">${nm(m.lead)}</td></tr></table><table>${m.rows.map((r, i) => `<tr><th style="width:18mm">Row ${i + 1}</th>${r.map(ix => `<td style="text-align:center;height:18mm;width:11%">${nm(ix)}</td>`).join('')}</tr>`).join('')}</table><div class="sig"><div>March Past In-Charge</div><div>House Master / Mistress</div></div></div>`]; land = true; }
+  if (type === 'results') { title = 'Results & Points'; const l = officialResults().sort((a, b) => String(a.ev).localeCompare(String(b.ev)) || a.place - b.place); let run = 0; const p = set('points'); const chunks = []; for (let i = 0; i < Math.max(1, l.length); i += 26) chunks.push(l.slice(i, i + 26));
+    pages = chunks.map((ch, ci) => `<div class="page">${ph('Results & House Points')}<div style="margin-bottom:8px">Points per place – Individual: ${p.ind.join(' / ')} · Relay: ${p.relay.join(' / ')} · Team games: ${p.game.join(' / ')}</div><table><tr><th>No</th><th>Event</th><th>Ruby Athlete(s)</th><th>Place</th><th>Time / Distance</th><th>Points</th><th>Running Total</th></tr>${ch.map((r, i) => { run += pointsFor(r); return `<tr><td>${ci * 26 + i + 1}</td><td>${esc(evFull(r.ev))}</td><td>${esc(r.names)}</td><td>${r.place}</td><td>${esc(r.perf || '')}</td><td>${pointsFor(r)}</td><td><b>${run}</b></td></tr>`; }).join('') || '<tr><td colspan="7">—</td></tr>'}</table><div class="sig"><div>Results & Records In-Charge</div><div>House Master / Mistress</div></div></div>`); }
+  if (!pages.length) return toast('அச்சிட எதுவும் இல்லை');
+  $('#printTitle').textContent = title;
+  $('#printNote').textContent = IN_FRAME ? 'Preview-இல் print வேலை செய்யாது; website-இல் வேலை செய்யும்' : 'Print → "Save as PDF" தெரிவு செய்தால் PDF கிடைக்கும்';
+  let ps = $('#pageSize'); if (!ps) { ps = document.createElement('style'); ps.id = 'pageSize'; document.head.appendChild(ps); }
+  ps.textContent = `@page{size:A4 ${land ? 'landscape' : 'portrait'};margin:0}`;
+  $('#printArea').innerHTML = pages.join('');
+  $('#printWrap').classList.remove('hide');
+}
+$('#doPrint').addEventListener('click', () => { try { window.print(); } catch (e) { toast('Print வேலை செய்யவில்லை'); } });
+$('#closePrint').addEventListener('click', () => $('#printWrap').classList.add('hide'));
+
+/* ================= LOGIN ================= */
+$('#loginBtn').addEventListener('click', async () => {
+  if (isStaff()) {
+    if (LIVE) await sb.auth.signOut();
+    S.role = null; try { sessionStorage.removeItem('ruby_role'); } catch (e) { }
+    if (LIVE) S.db = { students: {}, priv: {}, interests: {}, trials: {}, entries: {}, squads: {}, results: {}, news: {}, settings: {}, log: [] };
+    await loadBoard(); go('home'); return;
+  }
+  modal(`<h3>Staff Login</h3><p class="muted small" style="margin-top:0">${LIVE ? 'உங்கள் பதவியைத் தெரிவு செய்து password-ஐ இடவும்.' : 'DEMO mode: password தேவையில்லை. Supabase இணைத்த பின் password கேட்கப்படும்.'}</p>
+  <div class="grid">${['admin', 'teacher', 'leader'].map((r, i) => `<label class="chip ${i === 1 ? 'on' : ''}" style="cursor:pointer"><input type="radio" name="rl" value="${r}" ${i === 1 ? 'checked' : ''} style="width:20px;min-height:20px"> ${ROLE_TA[r]}<span class="muted small">${{ admin: '– எல்லா அதிகாரமும், Settings', teacher: '– மாணவர்கள், தெரிவு, Official results', leader: '– தெரிவுக்கு உதவி, Student results' }[r]}</span></label>`).join('')}</div>
+  ${LIVE ? '<label class="f" for="pw">Password</label><input id="pw" type="password" autocomplete="current-password">' : ''}
+  <div class="row" style="margin-top:14px"><button class="btn" id="lg" type="button">Login</button><button class="btn line" data-close type="button">மூடு</button></div>`, (b, close) => {
+    $$('input[name="rl"]', b).forEach(r => r.addEventListener('change', () => $$('label.chip', b).forEach(l => l.classList.toggle('on', l.querySelector('input').checked))));
+    const doLogin = async () => {
+      const role = $('input[name="rl"]:checked', b).value;
+      if (LIVE) {
+        const email = (CFG.roleEmails || {})[role]; const pw = $('#pw', b).value;
+        $('#lg', b).disabled = true;
+        const { error } = await sb.auth.signInWithPassword({ email, password: pw });
+        if (error) { $('#lg', b).disabled = false; return toast('Password தவறு', 3000); }
+        const { data: r2 } = await sb.rpc('my_role'); S.role = r2 || null;
+        if (!S.role) { await sb.auth.signOut(); $('#lg', b).disabled = false; return toast('இந்தக் கணக்குக்கு அனுமதி இல்லை'); }
+        try { await liveLoad(); } catch (e) { toast('Data load பிழை: ' + e.message, 4000); }
+      } else { S.role = role; try { sessionStorage.setItem('ruby_role', role); } catch (e) { } }
+      close(); toast(`${ROLE_TA[S.role]} ஆக login ✓`); go('dash');
+    };
+    $('#lg', b).addEventListener('click', doLogin);
+    $('#pw', b)?.addEventListener('keydown', e => { if (e.key === 'Enter') doLogin(); });
+  });
+});
+
+/* ================= SPORTS BACKGROUND + INTRO ================= */
+const FX_ICONS = ['G2', 'G1', 'run', 'G8', 'G6', 'relay', 'G4', 'trophy', 'G3', 'field', 'G5', 'medal', 'G7', 'road', 'stop', 'flag'];
+const FX_POS = [[6, 14], [88, 10], [22, 30], [76, 27], [9, 56], [91, 50], [28, 78], [68, 84], [47, 7], [52, 93], [4, 88], [93, 86], [38, 46], [62, 62], [18, 3], [82, 68]];
+function setupFx() {
+  const fx = $('#bgfx'); const logo = $('.top img').getAttribute('src');
+  fx.innerHTML = `<img class="wm" src="${logo}" alt="" style="right:-9vw;bottom:-5vh;width:min(62vw,540px);transform:rotate(-12deg)"><img class="wm" src="${logo}" alt="" style="left:-7vw;top:20vh;width:min(36vw,270px);transform:rotate(10deg)">` +
+    FX_ICONS.map((ic, i) => `<span class="fxi" style="left:${FX_POS[i][0]}%;top:${FX_POS[i][1]}%;--sz:${28 + (i * 7) % 34}px;--d:${7 + (i * 3) % 9}s">${ico(ic, '')}</span>`).join('');
+  const splash = $('#splash');
+  const reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let seen = false; try { seen = !!sessionStorage.getItem('ruby_intro'); } catch (e) { }
+  if (reduce || seen) { splash.classList.add('gone'); return; }
+  try { sessionStorage.setItem('ruby_intro', '1'); } catch (e) { }
+  document.body.classList.add('intro');
+  const W = innerWidth, H = innerHeight, els = $$('.fxi', fx);
+  // every icon starts folded inside a wing of the falcon, then bursts out to its place
+  els.forEach((el, i) => { const x = FX_POS[i][0] / 100 * W, y = FX_POS[i][1] / 100 * H; const ox = W / 2 + (x < W / 2 ? -1 : 1) * Math.min(W * 0.2, 150), oy = H * 0.42; el.style.transition = 'none'; el.style.transform = `translate(${ox - x}px,${oy - y}px) scale(.2)`; el.style.opacity = '0'; });
+  void fx.offsetWidth;
+  const timers = [];
+  els.forEach((el, i) => timers.push(setTimeout(() => { el.style.transition = ''; el.style.transform = ''; el.style.opacity = ''; }, 450 + i * 35)));
+  let done = false;
+  const finish = () => { if (done) return; done = true; timers.forEach(clearTimeout); els.forEach(el => { el.style.transition = ''; el.style.transform = ''; el.style.opacity = ''; }); splash.classList.add('out'); document.body.classList.remove('intro'); setTimeout(() => splash.classList.add('gone'), 650); };
+  timers.push(setTimeout(finish, 2700));
+  $('#spSkip').addEventListener('click', finish);
+}
+setupFx();
+
+/* ================= START ================= */
+(async function start() {
+  if (!LIVE) { S.db = demoLoad(); demoSave(); try { S.role = sessionStorage.getItem('ruby_role') || null; } catch (e) { } }
+  else {
+    const { data } = await sb.auth.getSession();
+    if (data?.session) { const { data: r } = await sb.rpc('my_role'); S.role = r || null; if (S.role) { try { await liveLoad(); } catch (e) { toast(e.message); } } }
+  }
+  await loadBoard();
+  try { const ix = sessionStorage.getItem('ruby_ix'); if (ix) S.me = await loadPortal(ix); } catch (e) { }
+  render();
+})();
+}

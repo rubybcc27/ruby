@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="ta">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#22030a">
+<title>Ruby House – Sports Meet 2027</title>
+<link rel="icon" href="logo.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Baloo+Thambi+2:wght@500;700;800&family=Oswald:wght@500;600;700&family=Noto+Sans+Tamil:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: proud school house, energetic but tidy. IDEA: a house sports notice board + team sheet.
+   COLOUR: ruby red leads, deep wine support, warm gold-free accents per sport. TYPE: Baloo Thambi 2 + Noto Sans Tamil. */
+:root{--ruby:#b00d27;--ruby2:#d81f3c;--wine:#4a0612;--night:#22030a;--rose:#fbe6ea;--ink:#25090e;--muted:#765a5f;--bg:#f6eff0;--card:#fff;--line:#eedde0;--ok:#18864b;--okbg:#e4f5ea;--warn:#a85d00;--warnbg:#fff1dc;--bad:#c8102e;--badbg:#fde4e8;--r:16px}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:15.5px/1.55 "Noto Sans Tamil","Baloo Thambi 2",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3,.disp{font-family:"Oswald","Baloo Thambi 2","Noto Sans Tamil",sans-serif;letter-spacing:.01em;line-height:1.15;margin:0}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+a{color:var(--ruby)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+.hide{display:none!important}
+</style>
+</head>
+<body>
+<div id="bgfx" aria-hidden="true"></div>
+<div id="splash" aria-hidden="true"><img id="spLogo" src="logo.png" alt=""><div class="sp-t">Ruby House</div><div class="sp-s">Baduriya Central College · Sports Meet 2027</div><button type="button" id="spSkip">Skip ›</button></div>
+<style>
+#bgfx{position:fixed;inset:0;pointer-events:none;z-index:0;overflow:hidden}
+#bgfx .wm{position:absolute;opacity:.045}
+.fxi{position:absolute;width:var(--sz);height:var(--sz);color:var(--ruby);opacity:.075;transition:transform 1.25s cubic-bezier(.16,.9,.3,1),opacity .9s,color .9s}
+.fxi svg{width:100%;height:100%;animation:drift var(--d) ease-in-out infinite alternate}
+@keyframes drift{from{transform:translate(0,0) rotate(-10deg)}to{transform:translate(16px,-20px) rotate(12deg)}}
+body.intro #bgfx{z-index:101}
+body.intro .fxi{color:#fff;opacity:.95}
+#splash{position:fixed;inset:0;z-index:100;background:radial-gradient(circle at 50% 42%,#8e0b22,var(--night) 68%);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;transition:opacity .6s;text-align:center;padding:20px}
+#splash.out{opacity:0;pointer-events:none}
+#splash.gone{display:none}
+#spLogo{width:min(64vw,340px);filter:brightness(0) invert(1) drop-shadow(0 0 28px #ff3b5caa);animation:wings 1.15s cubic-bezier(.2,.9,.2,1) .1s both}
+@keyframes wings{0%{clip-path:inset(0 47% 0 47%);transform:scale(.72) translateY(26px);opacity:0}30%{opacity:1;clip-path:inset(0 40% 0 40%)}100%{clip-path:inset(0 0 0 0);transform:none;opacity:1}}
+.sp-t{font:700 clamp(36px,10vw,68px)/1 "Oswald",sans-serif;color:#fff;letter-spacing:.1em;text-transform:uppercase;animation:up .6s 1s both}
+.sp-s{color:#ffb3bf;font-size:14px;letter-spacing:.04em;animation:up .6s 1.2s both}
+#spSkip{position:absolute;right:16px;bottom:calc(16px + env(safe-area-inset-bottom));background:#ffffff1f;border:0;color:#fff;border-radius:999px;padding:10px 18px;min-height:44px}
+@keyframes up{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:none}}
+.bnav{display:none}
+@media(max-width:760px){
+  #staffNav{display:none!important}
+  .bnav{position:fixed;left:0;right:0;bottom:0;z-index:30;background:var(--night);display:grid;grid-template-columns:repeat(5,minmax(0,1fr));padding:6px 4px calc(6px + env(safe-area-inset-bottom));box-shadow:0 -6px 20px #0004;border-top:3px solid var(--ruby)}
+  .bnav.hide{display:none}
+  .bnav a,.bnav button{color:#f3c9d0;text-decoration:none;display:flex;flex-direction:column;align-items:center;gap:2px;font-size:11.5px;font-weight:600;min-height:52px;justify-content:center;border:0;background:none;position:relative;border-radius:12px}
+  .bnav .on{color:#fff;background:#ffffff14}
+  .bnav svg{width:24px;height:24px}
+  .bnav .n{position:absolute;top:2px;right:18%;background:var(--ruby2);color:#fff;border-radius:999px;font-size:10px;padding:0 5px}
+  .h h2{font-size:24px}
+  .card{padding:13px}
+  .pool .it{gap:6px}
+  .pool .tri input{width:64px}
+}
+@media (prefers-reduced-motion:reduce){#splash{display:none}}
+.top{position:sticky;top:0;z-index:20;background:linear-gradient(100deg,var(--night),var(--wine) 40%,#8e0b22 85%,var(--ruby));border-bottom:3px solid var(--ruby2);color:#fff;display:flex;align-items:center;gap:10px;padding:8px max(3vw,12px);box-shadow:0 2px 12px #6e0a1c40}
+.top img{height:40px;filter:brightness(0) invert(1)}
+.top .t1{font-family:"Oswald","Baloo Thambi 2";font-weight:700;font-size:21px;line-height:1;letter-spacing:.06em;text-transform:uppercase}
+.top .t2{font-size:12px;opacity:.85}
+.top .sp{flex:1}
+@media(max-width:520px){.top .t2,#whoChip{display:none!important}.top img{height:34px}.pill{padding:6px 10px;font-size:13px}.badge-demo{display:none}}
+.pill{border:0;border-radius:999px;padding:8px 14px;background:#ffffff26;color:#fff;font-weight:600;min-height:40px;display:inline-flex;align-items:center;gap:6px}
+.pill:hover{background:#ffffff40}
+.badge-demo{background:#fff;color:var(--ruby);border-radius:6px;padding:2px 7px;font-size:11px;font-weight:700}
+.nav{display:flex;gap:6px;overflow-x:auto;padding:8px max(3vw,12px);background:#fff;border-bottom:1px solid var(--line);position:sticky;top:56px;z-index:19;scrollbar-width:none}
+.nav a{flex:none;text-decoration:none;color:var(--ink);padding:8px 12px;border-radius:999px;font-weight:600;font-size:14px;display:inline-flex;gap:6px;align-items:center;min-height:40px}
+.nav a.on{background:var(--ruby);color:#fff}
+.nav a .n{background:var(--bad);color:#fff;border-radius:999px;font-size:11px;padding:0 6px}
+.nav a.on .n{background:#fff;color:var(--ruby)}
+main{max-width:1180px;margin:0 auto;padding:18px max(3vw,12px) 90px;position:relative;z-index:1}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:16px}
+.grid{display:grid;gap:12px}
+.g2{grid-template-columns:repeat(auto-fit,minmax(280px,1fr))}
+.g3{grid-template-columns:repeat(auto-fit,minmax(210px,1fr))}
+.g4{grid-template-columns:repeat(auto-fit,minmax(160px,1fr))}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.btn{border:0;border-radius:12px;padding:10px 16px;min-height:44px;background:var(--ruby);color:#fff;font-weight:700;display:inline-flex;align-items:center;gap:8px;justify-content:center}
+.btn:hover{background:var(--wine)}
+.btn.ghost{background:var(--rose);color:var(--wine)}
+.btn.ghost:hover{background:#f9d3da}
+.btn.line{background:#fff;color:var(--ink);border:1px solid var(--line)}
+.btn.sm{min-height:36px;padding:6px 12px;font-size:14px;border-radius:10px}
+.btn.danger{background:#fff;color:var(--bad);border:1px solid #f3b8c2}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+input,select,textarea{border:1px solid #e2cdd1;border-radius:10px;padding:9px 11px;min-height:44px;background:#fff;font-size:16px;width:100%}
+textarea{min-height:90px}
+input:focus,select:focus,textarea:focus,button:focus-visible,a:focus-visible{outline:3px solid #f39aa8;outline-offset:1px}
+label.f{display:block;font-size:13px;font-weight:600;color:var(--muted);margin:10px 0 4px}
+.muted{color:var(--muted)}
+.small{font-size:13px}
+.tag{display:inline-flex;align-items:center;gap:4px;border-radius:999px;padding:2px 9px;font-size:12.5px;font-weight:600;background:var(--rose);color:var(--wine);white-space:nowrap}
+.tag.ok{background:var(--okbg);color:var(--ok)}
+.tag.warn{background:var(--warnbg);color:var(--warn)}
+.tag.bad{background:var(--badbg);color:var(--bad)}
+.tag.grey{background:#f0eaeb;color:#6b5a5d}
+.h{display:flex;align-items:end;justify-content:space-between;gap:10px;flex-wrap:wrap;margin:6px 0 14px}
+.h h2{font-size:28px}
+.ico{width:22px;height:22px;flex:none}
+.toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:var(--ink);color:#fff;padding:12px 18px;border-radius:12px;z-index:99;max-width:92vw;box-shadow:0 8px 24px #0004}
+.modal{position:fixed;inset:0;background:#2b121699;z-index:50;display:flex;align-items:flex-start;justify-content:center;padding:4vh 10px;overflow:auto}
+.modal .box{background:#fff;border-radius:20px;max-width:720px;width:100%;padding:18px;box-shadow:0 20px 60px #0005}
+.modal .box h3{font-size:22px;margin-bottom:6px}
+.list .it{display:flex;gap:10px;align-items:center;padding:10px 4px;border-bottom:1px solid var(--line)}
+.list .it:last-child{border:0}
+.list .it .nm{font-weight:600}
+.empty{text-align:center;color:var(--muted);padding:26px 10px}
+table{border-collapse:collapse;width:100%}
+th,td{border-bottom:1px solid var(--line);padding:8px 6px;text-align:left;vertical-align:top;font-size:14px}
+th{font-size:12.5px;color:var(--muted);font-weight:700}
+.scroll{overflow-x:auto}
+.kpi{border-radius:var(--r);padding:14px;color:#fff;background:linear-gradient(135deg,var(--wine),var(--night));box-shadow:inset 0 -4px 0 var(--ruby)}
+.kpi b{display:block;font-family:"Oswald";font-size:36px;line-height:1.05}
+.kpi.alt{background:#fff;color:var(--ink);border:1px solid var(--line)}
+.kpi.alt b{color:var(--ruby)}
+</style>
+
+<header class="top">
+  <img src="logo.png" alt="Ruby House logo">
+  <div><div class="t1">Ruby House</div><div class="t2">Baduriya Central College · Sports Meet 2027</div></div>
+  <span id="modeBadge" class="badge-demo hide">DEMO</span>
+  <span class="sp"></span>
+  <span id="whoChip" class="hide"></span>
+  <button class="pill" id="loginBtn" type="button">
+    <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 018 0v3"/></svg>
+    <span>Staff Login</span>
+  </button>
+</header>
+<nav class="nav hide" id="staffNav"></nav>
+<nav class="bnav hide" id="botNav" aria-label="Staff menu"></nav>
+
+<style>
+.hero{background:radial-gradient(500px 260px at 12% -8%,#ffffff2e,transparent 70%),radial-gradient(500px 260px at 88% -8%,#ffffff26,transparent 70%),repeating-linear-gradient(100deg,transparent 0 46px,#ffffff10 46px 49px),linear-gradient(160deg,var(--night),var(--wine) 55%,#8e0b22);box-shadow:0 18px 40px #4a061240;color:#fff;border-radius:24px;padding:clamp(20px,4vw,40px);display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:20px;align-items:center;overflow:hidden;position:relative}
+.hero h1{font-size:clamp(32px,6vw,54px);font-weight:700;text-transform:uppercase;line-height:1.1}.hero h1 span{display:block;font-family:"Baloo Thambi 2";text-transform:none;font-size:.62em;color:#ffb3bf;margin-top:6px}
+.hero p{opacity:.92;max-width:52ch}
+.hero .lg{justify-self:center;width:min(300px,70%);filter:brightness(0) invert(1) drop-shadow(0 10px 30px #0005)}
+.idbox{display:flex;gap:8px;margin-top:16px;background:#fff;border-radius:16px;padding:6px}
+.idbox input{border:0;font-size:20px;font-weight:700;letter-spacing:.04em;color:var(--ink)}
+.idbox .btn{white-space:nowrap}
+@media(max-width:640px){.hero{grid-template-columns:1fr}.hero .lg{order:-1;width:150px}}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-top:16px}
+.tile{border:0;border-radius:18px;padding:16px;text-align:left;color:#fff;min-height:110px;display:flex;flex-direction:column;justify-content:space-between;gap:10px;font-weight:700;font-size:16px;text-decoration:none}
+.tile svg{width:34px;height:34px}
+.t-a{background:linear-gradient(135deg,#b00d27,#e8384f)}.t-b{background:linear-gradient(135deg,#22030a,#6e0a1c)}.t-c{background:linear-gradient(135deg,#0c5f68,#14958a)}.t-d{background:linear-gradient(135deg,#3a1f6e,#6c48b0)}.tile{box-shadow:0 8px 20px #22030a26;position:relative;overflow:hidden}.tile::after{content:'';position:absolute;right:-18px;bottom:-18px;width:90px;height:90px;border-radius:50%;border:10px solid #ffffff1a}.t-e{background:linear-gradient(135deg,#d2691e,#f29e4c)}
+.news .n{padding:12px 0;border-bottom:1px solid var(--line)}
+.news .n:last-child{border:0}
+.news .n b{font-size:16px}
+.pin{color:var(--ruby);font-weight:700;font-size:12px}
+</style>
+<main id="app"></main>
+
+<style>
+/* sport chips */
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{border:2px solid var(--line);background:#fff;border-radius:14px;padding:8px 12px;min-height:44px;font-weight:600;display:inline-flex;align-items:center;gap:8px}
+.chip.on{border-color:var(--ruby);background:var(--rose);color:var(--wine)}
+.chip svg{width:22px;height:22px}
+.sec-t{font-family:"Baloo Thambi 2";font-weight:700;font-size:19px;margin:18px 0 8px;display:flex;gap:8px;align-items:center}
+/* selection */
+.evgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:10px}
+.ev{border:1px solid var(--line);background:#fff;border-radius:14px;padding:12px;text-align:left;display:flex;flex-direction:column;gap:6px;min-height:92px}
+.ev:hover{border-color:var(--ruby)}
+.ev.sel{outline:3px solid var(--ruby)}
+.ev .c{font-size:12px;color:var(--muted)}
+.ev .nm{font-weight:700}
+.slots{display:flex;flex-wrap:wrap;gap:8px}
+.slot{border:1px dashed #d9b9bf;border-radius:12px;padding:8px 10px;min-width:150px;flex:1;background:#fffafb}
+.slot.f{border-style:solid;border-color:var(--ruby);background:var(--rose)}
+.slot .k{font-size:11.5px;font-weight:700;color:var(--muted)}
+.pool .it{flex-wrap:wrap}
+.tri{display:flex;gap:4px}
+.tri input{width:72px;min-height:38px;padding:6px;font-size:15px}
+.sbtn{border:1px solid var(--line);background:#fff;border-radius:9px;min-width:40px;min-height:36px;font-weight:700;font-size:13px}
+.sbtn.on{background:var(--ruby);border-color:var(--ruby);color:#fff}
+.star{color:#d4a017;font-weight:700}
+/* march */
+.parade{display:grid;gap:8px}
+.prow{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:6px}
+.pslot{border:1px dashed #d9b9bf;border-radius:10px;min-height:64px;padding:6px;font-size:12px;background:#fff;text-align:center;display:flex;flex-direction:column;justify-content:center}
+.pslot.f{border-style:solid;border-color:var(--ruby);background:var(--rose);font-weight:600}
+.lead{max-width:220px;margin:0 auto 10px}
+@media(max-width:600px){.prow{grid-template-columns:repeat(4,minmax(0,1fr))}}
+/* portal */
+.me{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px}
+@media(max-width:720px){.me{grid-template-columns:1fr}}
+.idcard{background:linear-gradient(140deg,var(--wine),var(--ruby));color:#fff;border-radius:20px;padding:18px;position:relative;overflow:hidden}
+.idcard .num{font-family:"Baloo Thambi 2";font-weight:800;font-size:56px;line-height:1}
+.idcard img{position:absolute;right:-20px;bottom:-20px;width:170px;opacity:.16;filter:brightness(0) invert(1)}
+.bar{height:10px;border-radius:99px;background:#f1e3e6;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--ruby)}
+.cmp td.x{background:var(--badbg);color:var(--bad);font-weight:700}
+.cmp td.v{background:var(--okbg);color:var(--ok);font-weight:700}
+</style>
+
+<!-- printing -->
+<style>
+#printWrap{position:fixed;inset:0;background:#5b4a4d;z-index:60;overflow:auto;padding:70px 10px 30px}
+#printBar{position:fixed;top:0;left:0;right:0;z-index:61;background:var(--ink);color:#fff;display:flex;gap:8px;align-items:center;padding:10px 14px;flex-wrap:wrap}
+#printBar .sp{flex:1}
+.page{width:210mm;min-height:297mm;margin:0 auto 14px;background:#fff;color:#111;padding:13mm 13mm;box-shadow:0 6px 24px #0006;font-size:11pt;position:relative;font-family:"Noto Sans Tamil",sans-serif}
+.page.land{width:297mm;min-height:210mm}
+.ph{display:flex;align-items:center;gap:12px;border-bottom:3px solid #c8102e;padding-bottom:8px;margin-bottom:12px}
+.ph img{height:62px}
+.ph .a{font-weight:700;font-size:15pt;font-family:"Baloo Thambi 2"}
+.ph .b{font-size:9.5pt;color:#444}
+.page table th,.page table td{border:1px solid #999;padding:5px 6px;font-size:10pt;color:#111}
+.page table th{background:#f6e3e6;color:#111}
+.sig{display:flex;gap:30px;margin-top:28px}
+.sig div{flex:1;border-top:1px solid #333;padding-top:4px;font-size:9.5pt;text-align:center}
+.bib{display:flex;flex-direction:column;align-items:center;justify-content:center;height:180mm;text-align:center}
+.bib .n{font-family:"Baloo Thambi 2";font-weight:800;font-size:200pt;line-height:.9;color:#111}
+.cut{border-top:2px dashed #999;margin:14px 0;position:relative}
+.box2{border:1.5px solid #333;border-radius:6px;padding:10px 12px;margin-bottom:8px}
+.line{border-bottom:1px solid #777;min-height:22px;margin:4px 0}
+@media print{
+  body>*:not(#printWrap){display:none!important}
+  #printWrap{position:static;padding:0;background:#fff;overflow:visible}
+  #printBar{display:none}
+  .page{margin:0;box-shadow:none;page-break-after:always;break-after:page;width:auto;min-height:auto}
+}
+</style>
+<div id="printWrap" class="hide"><div id="printBar"><b id="printTitle">A4</b><span class="sp"></span><span class="small" id="printNote"></span><button class="btn sm" id="doPrint" type="button">Print / Save PDF</button><button class="btn sm line" id="closePrint" type="button">மூடு</button></div><div id="printArea"></div></div>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="i-run" viewBox="0 0 32 32"><path d="M4 26c8-2 14-8 18-18M9 28c8-3 14-9 18-19M14 30c6-3 11-8 14-15" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/><circle cx="25" cy="6" r="3" fill="currentColor"/></symbol>
+    <symbol id="i-field" viewBox="0 0 32 32"><path d="M4 26L26 6" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/><path d="M22 5l5 0 0 5" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/><ellipse cx="9" cy="27" rx="6" ry="2" fill="currentColor" opacity=".4"/></symbol>
+    <symbol id="i-relay" viewBox="0 0 32 32"><rect x="5" y="13" width="22" height="6" rx="3" fill="currentColor"/><path d="M3 9h8M3 23h8" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></symbol>
+    <symbol id="i-road" viewBox="0 0 32 32"><path d="M12 30L15 2M20 30L17 2" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/><path d="M16 8v3M16 16v3M16 24v3" stroke="currentColor" stroke-width="2"/></symbol>
+    <symbol id="i-G1" viewBox="0 0 32 32"><rect x="14" y="2" width="5" height="22" rx="2" transform="rotate(25 16 13)" fill="currentColor"/><circle cx="24" cy="25" r="4" fill="currentColor"/></symbol>
+    <symbol id="i-G2" viewBox="0 0 32 32"><circle cx="16" cy="16" r="12" fill="none" stroke="currentColor" stroke-width="2.5"/><path d="M16 10l5 4-2 6h-6l-2-6z" fill="currentColor"/></symbol>
+    <symbol id="i-G3" viewBox="0 0 32 32"><rect x="6" y="4" width="4" height="24" rx="2" transform="rotate(-20 8 16)" fill="currentColor"/><circle cx="23" cy="12" r="4" fill="currentColor"/></symbol>
+    <symbol id="i-G4" viewBox="0 0 32 32"><ellipse cx="16" cy="7" rx="9" ry="3" fill="none" stroke="currentColor" stroke-width="2.5"/><path d="M8 8l3 10h10l3-10M12 18l4-10 4 10" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M16 18v12" stroke="currentColor" stroke-width="2.5"/></symbol>
+    <symbol id="i-G5" viewBox="0 0 32 32"><rect x="4" y="4" width="24" height="24" rx="2" fill="none" stroke="currentColor" stroke-width="2.5"/><circle cx="16" cy="16" r="4" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="7.5" cy="7.5" r="2" fill="currentColor"/><circle cx="24.5" cy="7.5" r="2" fill="currentColor"/><circle cx="7.5" cy="24.5" r="2" fill="currentColor"/><circle cx="24.5" cy="24.5" r="2" fill="currentColor"/></symbol>
+    <symbol id="i-G6" viewBox="0 0 32 32"><circle cx="16" cy="25" r="4" fill="currentColor"/><path d="M13 22L8 4M19 22l5-18M16 21V3M10.5 13h11" fill="none" stroke="currentColor" stroke-width="2"/></symbol>
+    <symbol id="i-G7" viewBox="0 0 32 32"><path d="M5 14h14a7 7 0 11-7 7H5z" fill="currentColor"/><path d="M19 14h8v-4h-8" fill="none" stroke="currentColor" stroke-width="2.5"/><circle cx="12" cy="21" r="2" fill="#fff"/></symbol>
+    <symbol id="i-G8" viewBox="0 0 32 32"><circle cx="16" cy="16" r="12" fill="none" stroke="currentColor" stroke-width="2.5"/><path d="M16 4c-3 8 0 16 10 18M5 13c8-2 15 2 18 12M8 25c3-7 9-11 18-10" fill="none" stroke="currentColor" stroke-width="2"/></symbol>
+    <symbol id="i-trophy" viewBox="0 0 32 32"><path d="M9 4h14v7a7 7 0 01-14 0zM9 7H4a5 5 0 005 6M23 7h5a5 5 0 01-5 6M16 18v5M10 28h12M12 23h8v5h-8z" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linejoin="round"/></symbol>
+    <symbol id="i-form" viewBox="0 0 32 32"><rect x="6" y="3" width="20" height="26" rx="3" fill="none" stroke="currentColor" stroke-width="2.3"/><path d="M11 11h10M11 16h10M11 21h6" stroke="currentColor" stroke-width="2.3" stroke-linecap="round"/></symbol>
+    <symbol id="i-book" viewBox="0 0 32 32"><path d="M4 6c5-2 9-2 12 1 3-3 7-3 12-1v20c-5-2-9-2-12 1-3-3-7-3-12-1z" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linejoin="round"/><path d="M16 7v20" stroke="currentColor" stroke-width="2"/></symbol>
+    <symbol id="i-news" viewBox="0 0 32 32"><path d="M4 13v6l4 1 2 7h4l-2-6 14 5V6L8 12z" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linejoin="round"/></symbol>
+    <symbol id="i-home" viewBox="0 0 32 32"><path d="M4 15L16 5l12 10M8 13v14h16V13" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"/></symbol>
+    <symbol id="i-users" viewBox="0 0 32 32"><circle cx="12" cy="11" r="5" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M3 27c1-5 5-8 9-8s8 3 9 8M21 6a5 5 0 010 10M24 19c3 1 5 4 5 8" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></symbol>
+    <symbol id="i-menu" viewBox="0 0 32 32"><path d="M5 9h22M5 16h22M5 23h22" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></symbol>
+    <symbol id="i-stop" viewBox="0 0 32 32"><circle cx="16" cy="18" r="10" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M16 18l5-4M13 4h6M16 4v4" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></symbol>
+    <symbol id="i-medal" viewBox="0 0 32 32"><path d="M10 3l6 10 6-10" fill="none" stroke="currentColor" stroke-width="2.4"/><circle cx="16" cy="21" r="8" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M16 17v8" stroke="currentColor" stroke-width="2.4"/></symbol>
+    <symbol id="i-flag" viewBox="0 0 32 32"><path d="M7 29V3M7 4h17l-4 6 4 6H7" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linejoin="round"/></symbol>
+  </defs>
+</svg>
+
+<style>
+a.btn,.modal a.btn{text-decoration:none!important}
+@media(max-width:760px){
+  .toast{bottom:calc(84px + env(safe-area-inset-bottom))}
+  .evgrid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  .ev{min-height:78px;padding:10px}
+  .h{margin:2px 0 10px}
+  .h .row .btn.sm{min-height:34px;padding:5px 10px;font-size:13px}
+}
+</style>
+<script src="config.js"></script>
+<script src="demo-roster.js" onerror="window.DEMO_ROSTER=window.DEMO_ROSTER||[]"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js" onerror="window.supabase=null"></script>
+<script src="app.js"></script>
+</body>
+</html>
