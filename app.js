@@ -30,7 +30,7 @@ const EV = {
   F5: { ta: 'ஈட்டி எறிதல்', en: 'Javelin', k: 'field' }, F6: { ta: 'குண்டு போடுதல்', en: 'Shot Put', k: 'field' },
   R0: { ta: 'அஞ்சலோட்டம் 4×50மீ', en: '4×50m Relay', k: 'relay' }, R1: { ta: 'அஞ்சலோட்டம் 4×100மீ', en: '4×100m Relay', k: 'relay' },
   R3: { ta: 'அஞ்சலோட்டம் 4×200மீ', en: '4×200m Relay', k: 'relay' }, R2: { ta: 'அஞ்சலோட்டம் 4×400மீ', en: '4×400m Relay', k: 'relay' },
-  R4: { ta: '', en: 'Medley Relay (100-200-400-100)', k: 'relay' },
+  R4: { ta: '', en: 'Medley Relay (100-200-400-100m)', k: 'relay' },
   R5: { ta: '', en: 'Medley Relay (100-100-400-100)', k: 'relay' },
   RR: { ta: 'வீதி ஓட்டம் 8 KM', en: '8 KM Road Race', k: 'road' }
 };
@@ -45,8 +45,8 @@ const DEF_MATRIX = {
   'U16|B': ['T2', 'T3', 'T4', 'T5', 'R1', 'R2', 'F1', 'F2', 'F6', 'F4', 'F5', 'RR'],
   'U16|G': ['T1', 'T9', 'T2', 'T3', 'T4', 'T5', 'R1', 'R2', 'F1', 'F6', 'F4', 'F5'],
   'U18|B': ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'R1', 'R2', 'R4', 'F1', 'F3', 'F2', 'F6', 'F4', 'F5', 'RR'],
-  'U18|G': ['T2', 'T3', 'T4', 'T5', 'R1', 'R2', 'R5', 'F1', 'F6', 'F4', 'F5'],
-  'U20|B': ['T2', 'T3', 'T4', 'T5', 'T6', 'T8', 'R1', 'R2', 'R5', 'F1', 'F2', 'F3', 'F6', 'F4', 'F5', 'RR'],
+  'U18|G': ['T2', 'T3', 'T4', 'T5', 'R1', 'R2', 'R4', 'F1', 'F6', 'F4', 'F5'],
+  'U20|B': ['T2', 'T3', 'T4', 'T5', 'T6', 'T8', 'R1', 'R2', 'R4', 'F1', 'F2', 'F3', 'F6', 'F4', 'F5', 'RR'],
   'U20|G': ['T1', 'T9', 'T2', 'T3', 'T4', 'R1', 'R2', 'R4', 'F1', 'F6', 'F4', 'F5']
 };
 const GAMES = {
@@ -66,7 +66,16 @@ const DEF = {
   points: { ind: [5, 3, 2, 1], relay: [10, 6, 4, 2], game: [10, 6, 4, 2] },
   maxInd: 3,
   squad: { G1: 12, G2: 12, G3: 12, G4: 10, G5: 4, G6: 7, G7: 10, G8: 10 },
-  gameGen: { G1: 'B', G2: 'B', G3: 'BG', G4: 'G', G5: 'BG', G6: 'BG', G7: 'B', G8: 'BG' },
+  gameAges: {
+    G1: { B: ['U14', 'U16', 'U18', 'U20'], G: [] },              // Cricket
+    G2: { B: ['U12', 'U14', 'U16', 'U18', 'U20'], G: [] },       // Football
+    G3: { B: ['U20'], G: [] },                                    // Elle
+    G4: { B: [], G: ['U16', 'U18', 'U20'] },                      // Netball
+    G5: { B: ['U14', 'U16', 'U18', 'U20'], G: ['U14', 'U16', 'U18', 'U20'] }, // Carrom
+    G6: { B: ['U14', 'U16', 'U18', 'U20'], G: ['U14', 'U16', 'U18', 'U20'] }, // Badminton
+    G7: { B: ['U14', 'U16', 'U18', 'U20'], G: [] },              // Kabaddi
+    G8: { B: ['U16', 'U18', 'U20'], G: ['U16', 'U18', 'U20'] }    // Volleyball
+  },
   matrix: DEF_MATRIX, rrGirls: false, minSel: 4, maxSel: 8, publishNumbers: false, startNo: 101,
   march: { lead: '', rows: [Array(8).fill(''), Array(8).fill(''), Array(8).fill('')] }
 };
@@ -78,7 +87,7 @@ const S = {
   db: { students: {}, priv: {}, interests: {}, trials: {}, entries: {}, squads: {}, results: {}, news: {}, settings: {}, log: [] },
   me: null, // portal data for an index number
   board: null, // public news/results
-  sel: { ag: 'U14', g: 'B', ev: null, q: '' }, team: { game: 'G1', g: 'B', ag: 'OPEN' }, stu: { q: '', grade: '', g: '', ag: '', only: '' },
+  sel: { ag: 'U14', g: 'B', ev: null, q: '' }, team: { game: 'G2', g: 'B', ag: 'U14' }, stu: { q: '', grade: '', g: '', ag: '', only: '' },
   res: { tab: 'rec', ag: 'U14', g: 'B', ev: '' }
 };
 const set = k => (S.db.settings[k] !== undefined ? S.db.settings[k] : DEF[k]);
@@ -117,7 +126,20 @@ const isRelay = c => EV[c]?.k === 'relay';
 const slotsFor = c => isRelay(c) ? ['L1', 'L2', 'L3', 'L4', 'R1', 'R2'] : Array.from({ length: Math.max(1, +set('maxSel') || 8) }, (_, i) => 'S' + (i + 1));
 const slotEn = sl => /^S\d+$/.test(sl) ? 'Selected' : ({ E1: 'Entrant 1', E2: 'Entrant 2', R: 'Reserve', L1: 'Runner 1', L2: 'Runner 2', L3: 'Runner 3', L4: 'Runner 4', R1: 'Reserve 1', R2: 'Reserve 2' }[sl] || sl);
 const SLOT_TA = { S1: 'தெரிவு 1', S2: 'தெரிவு 2', S3: 'தெரிவு 3', S4: 'தெரிவு 4', S5: 'தெரிவு 5', S6: 'தெரிவு 6', S7: 'தெரிவு 7', S8: 'தெரிவு 8', S9: 'தெரிவு 9', S10: 'தெரிவு 10', E1: 'Entrant 1', E2: 'Entrant 2', R: 'Reserve', L1: 'Runner 1', L2: 'Runner 2', L3: 'Runner 3', L4: 'Runner 4', R1: 'Reserve 1', R2: 'Reserve 2', E3: 'Runner 3', E4: 'Runner 4', E5: 'Runner 5', E6: 'Runner 6' };
-const gamesFor = g => Object.keys(GAMES).filter(k => (set('gameGen')[k] || 'BG').includes(g));
+const gameAgesOf = (k, g) => ((set('gameAges') || DEF.gameAges)[k] || {})[g] || [];
+const gamesFor = (g, ag) => Object.keys(GAMES).filter(k => ag ? gameAgesOf(k, g).includes(ag) : gameAgesOf(k, g).length);
+
+/* ---------------- student search: name words, Index No, class (9E), competitor no ---------------- */
+const normTxt = x => String(x || '').toLowerCase().replace(/[.\-_,]+/g, ' ').replace(/\s+/g, ' ').trim();
+function matchStu(s, q) {
+  q = normTxt(q); if (!q) return true;
+  if (/^\d+$/.test(q)) return s.index_no.startsWith(q) || s.index_no.includes(q) || (s.comp_no || '') === q;
+  const cls = normTxt(s.cls).replace(/\s/g, ''), qc = q.replace(/\s/g, '');
+  if (cls === qc || (qc.length >= 2 && /^\d/.test(qc) && cls.startsWith(qc))) return true;
+  const nm = normTxt(s.name), nmc = nm.replace(/\s/g, '');
+  return q.split(' ').every(w => nm.includes(w) || nmc.includes(w));
+}
+const SEARCH_PH = 'பெயர் / சுட்டெண் / வகுப்பு (உ-ம் 9E)';
 
 /* ---------------- data access (shared by both modes) ---------------- */
 const stu = ix => S.db.students[ix];
@@ -135,7 +157,7 @@ function athletes() {
 /* ---------------- storage: demo ---------------- */
 const DKEY = 'ruby_house_2027_v1';
 function demoSeed() {
-  const db = { students: {}, priv: {}, interests: {}, trials: {}, entries: {}, squads: {}, results: {}, news: {}, settings: {}, log: [] };
+  const db = { students: {}, priv: {}, interests: {}, trials: {}, entries: {}, squads: {}, results: {}, news: {}, schedule: {}, settings: {}, log: [] };
   (window.DEMO_ROSTER || []).forEach(r => { db.students[r.index_no] = { index_no: r.index_no, name: r.name, cls: r.cls, grade: r.grade, gender: r.gender, dob: r.dob || null, comp_no: '' }; });
   const id = 'n1';
   db.news[id] = { id, title: 'Ruby House app தொடங்கியது!', body: 'உங்கள் சுட்டெண்ணை இட்டு, விருப்பப் படிவத்தை நிரப்புங்கள். தெரிவுப் போட்டி நேரங்கள் இங்கே அறிவிக்கப்படும்.', at: nowIso(), pinned: true };
@@ -147,6 +169,8 @@ function demoLoad() {
     if (d && d.students) {
       const byEv = {}; Object.values(d.entries || {}).forEach(e => { const c = evParse(e.ev).c; if (EV[c] && !isRelay(c) && !/^S\d+$/.test(e.slot)) (byEv[e.ev] = byEv[e.ev] || []).push(e); });
       Object.entries(byEv).forEach(([k, l]) => { l.forEach(e => delete d.entries[e.id]); let n = Object.values(d.entries).filter(e => e.ev === k).length; l.forEach(e => { n++; const id = k + '#S' + n; d.entries[id] = { ...e, id, slot: 'S' + n }; }); });
+      d.schedule = d.schedule || {};
+      Object.values(d.squads || {}).forEach(q => { if (q.age === 'OPEN') { const st = d.students[q.index_no]; const ag = st ? ageOf(st).ag : 'U14'; delete d.squads[q.id]; const id = `${q.game}|${q.gender}|${ag}#${q.index_no}`; d.squads[id] = { ...q, id, age: ag }; } });
       return d;
     }
   } catch (e) { }
@@ -155,15 +179,15 @@ function demoLoad() {
 function demoSave() { try { localStorage.setItem(DKEY, JSON.stringify(S.db)); } catch (e) { toast('இந்த browser-இல் save செய்ய முடியவில்லை'); } }
 
 /* ---------------- storage: live (Supabase) ---------------- */
-const TBL = { students: ['students', 'index_no'], priv: ['student_private', 'index_no'], interests: ['interests', 'index_no'], trials: ['trials', 'id'], entries: ['entries', 'id'], squads: ['squads', 'id'], results: ['results', 'id'], news: ['news', 'id'], settings: ['settings', 'key'] };
+const TBL = { schedule: ['schedule', 'id'], students: ['students', 'index_no'], priv: ['student_private', 'index_no'], interests: ['interests', 'index_no'], trials: ['trials', 'id'], entries: ['entries', 'id'], squads: ['squads', 'id'], results: ['results', 'id'], news: ['news', 'id'], settings: ['settings', 'key'] };
 async function fetchAll(t) {
   let out = [], from = 0; const step = 1000;
   for (; ;) { const { data, error } = await sb.from(t).select('*').range(from, from + step - 1); if (error) throw error; out = out.concat(data || []); if (!data || data.length < step) break; from += step; }
   return out;
 }
 async function liveLoad() {
-  const db = { students: {}, priv: {}, interests: {}, trials: {}, entries: {}, squads: {}, results: {}, news: {}, settings: {}, log: [] };
-  for (const k of ['students', 'trials', 'entries', 'squads', 'results', 'news', 'settings']) {
+  const db = { students: {}, priv: {}, interests: {}, trials: {}, entries: {}, squads: {}, results: {}, news: {}, schedule: {}, settings: {}, log: [] };
+  for (const k of ['students', 'trials', 'entries', 'squads', 'results', 'news', 'schedule', 'settings']) {
     const [t, pk] = TBL[k]; const rows = await fetchAll(t);
     rows.forEach(r => { if (k === 'settings') db.settings[r.key] = r.value; else db[k][r[pk]] = r; });
   }
@@ -197,7 +221,7 @@ function portalFromDb(ix) {
     student: { index_no: s.index_no, name: s.name, cls: s.cls, grade: s.grade, gender: s.gender, dob: s.dob },
     comp_no: pub ? (s.comp_no || '') : '', entries: entriesOf(ix).map(e => ({ ev: e.ev, slot: e.slot })),
     squads: squadsOf(ix).map(q => ({ game: q.game, gender: q.gender, age: q.age, role: q.role })), march: set('march'), has_interest: !!S.db.interests[ix],
-    interest: S.db.interests[ix] || null
+    interest: S.db.interests[ix] || null, has_consent: !!S.db.priv[ix]?.consent_online, consent: S.db.priv[ix] || null
   };
 }
 async function loadPortal(ix) {
@@ -208,7 +232,13 @@ async function loadPortal(ix) {
 }
 async function loadBoard() {
   if (LIVE) { const { data } = await sb.rpc('public_board'); S.board = data || { news: [], results: [], settings: {} }; if (S.board.settings) Object.entries(S.board.settings).forEach(([k, v]) => { if (!isStaff()) S.db.settings[k] = v; }); return; }
-  S.board = { news: Object.values(S.db.news), results: Object.values(S.db.results).filter(r => r.source === 'official') };
+  S.board = { news: Object.values(S.db.news), results: Object.values(S.db.results).filter(r => r.source === 'official'), schedule: Object.values(S.db.schedule || {}) };
+}
+async function submitConsent(ix, data) {
+  if (LIVE) { const { error } = await sb.rpc('submit_consent', { p_index: ix, p_data: data }); if (error) throw error; return; }
+  const old = S.db.priv[ix] || {};
+  S.db.priv[ix] = { ...old, index_no: ix, parent_name: data.parent_name, relation: data.relation, whatsapp: data.whatsapp, emergency: data.emergency, medical: [...(data.conditions || []), data.medical].filter(Boolean).join(', '), medicine: data.medicine, consent_online: true, consent_name: data.sign_name, consent_at: nowIso() };
+  logDemo(`consent form ${ix}`); demoSave();
 }
 async function submitInterest(ix, data) {
   if (LIVE) { const { error } = await sb.rpc('submit_interest', { p_index: ix, p_data: data }); if (error) throw error; return; }
@@ -254,8 +284,8 @@ function modal(html, onMount) {
   document.body.appendChild(m); onMount && onMount(m.firstElementChild, () => m.remove()); return m;
 }
 function pickStudent(filterFn, title, onPick) {
-  modal(`<h3>${esc(title)}</h3><input id="pq" placeholder="பெயர் அல்லது Index No"><div class="list" id="pl" style="max-height:55vh;overflow:auto;margin-top:8px"></div><div class="row" style="margin-top:10px"><button class="btn line" data-close type="button">மூடு</button><button class="btn ghost" id="pclr" type="button">காலியாக்கு</button></div>`, (b, close) => {
-    const draw = () => { const q = $('#pq', b).value.trim().toLowerCase(); const l = Object.values(S.db.students).filter(filterFn).filter(s => !q || s.name.toLowerCase().includes(q) || s.index_no.includes(q)).slice(0, 80); $('#pl', b).innerHTML = l.map(s => `<button type="button" class="it" style="width:100%;border:0;background:none;text-align:left" data-ix="${esc(s.index_no)}"><span class="nm">${esc(s.name)}</span><span class="muted small">${esc(s.cls)} · ${esc(s.index_no)}</span></button>`).join('') || '<div class="empty">யாரும் இல்லை</div>'; };
+  modal(`<h3>${esc(title)}</h3><input id="pq" placeholder="${SEARCH_PH}"><div class="list" id="pl" style="max-height:55vh;overflow:auto;margin-top:8px"></div><div class="row" style="margin-top:10px"><button class="btn line" data-close type="button">மூடு</button><button class="btn ghost" id="pclr" type="button">காலியாக்கு</button></div>`, (b, close) => {
+    const draw = () => { const q = $('#pq', b).value.trim().toLowerCase(); const l = Object.values(S.db.students).filter(filterFn).filter(s => matchStu(s, q)).slice(0, 80); $('#pl', b).innerHTML = l.map(s => `<button type="button" class="it" style="width:100%;border:0;background:none;text-align:left" data-ix="${esc(s.index_no)}"><span class="nm">${esc(s.name)}</span><span class="muted small">${esc(s.cls)} · ${esc(s.index_no)}</span></button>`).join('') || '<div class="empty">யாரும் இல்லை</div>'; };
     $('#pq', b).addEventListener('input', draw); draw();
     $('#pl', b).addEventListener('click', e => { const t = e.target.closest('[data-ix]'); if (t) { close(); onPick(t.dataset.ix); } });
     $('#pclr', b).addEventListener('click', () => { close(); onPick(''); });
@@ -267,8 +297,9 @@ function pickStudent(filterFn, title, onPick) {
 const app = $('#app');
 const STAFF_PAGES = [
   ['dash', 'Dashboard', 'home'], ['students', 'Students', 'users'], ['select', 'Selection – தெரிவு', 'stop'], ['teams', 'Team Games', 'G2'], ['march', 'March Past', 'flag'],
-  ['numbers', 'Numbers', 'form'], ['results', 'Results & Points', 'medal'], ['news', 'News', 'news'], ['config', 'Settings', 'menu']
+  ['numbers', 'Numbers', 'form'], ['results', 'Results & Points', 'medal'], ['schedule', 'Schedule – அட்டவணை', 'cal'], ['formsadmin', 'Forms – படிவங்கள்', 'form'], ['news', 'News', 'news'], ['config', 'Settings', 'menu']
 ];
+const pageOk = k => k === 'config' ? S.role === 'admin' : k === 'formsadmin' ? can('private') : true;
 function route() { return (location.hash || '').replace('#', '') || (isStaff() ? 'dash' : 'home'); }
 function go(r) { if (location.hash === '#' + r) render(); else location.hash = r; }
 window.addEventListener('hashchange', () => render());
@@ -287,27 +318,30 @@ function renderChrome() {
   {
     const r0 = route(), pc0 = pendingCount();
     const it = (k, t, ic) => `<a href="#${k}" class="${r0 === k ? 'on' : ''}">${ico(ic, '')}<span>${t}</span>${k === 'select' && pc0 ? `<span class="n">${pc0}</span>` : ''}</a>`;
-    bn.innerHTML = it('dash', 'Home', 'home') + it('students', 'Students', 'users') + it('select', 'தெரிவு', 'stop') + it('results', 'Results', 'medal') + `<button type="button" id="bnMore" class="${['teams', 'march', 'numbers', 'news', 'config', 'home'].includes(r0) ? 'on' : ''}">${ico('menu', '')}<span>More</span></button>`;
-    $('#bnMore').onclick = () => modal(`<h3>Menu</h3><div class="grid g2">${[['home', 'மாணவர் பக்கம்', 'flag'], ...STAFF_PAGES.filter(([k]) => !['dash', 'students', 'select', 'results'].includes(k) && (k !== 'config' || S.role === 'admin'))].map(([k, t, ic]) => `<a class="btn line" style="justify-content:flex-start" href="#${k}">${ico(ic)} ${t}</a>`).join('')}</div><div class="row" style="margin-top:12px"><button class="btn line" data-close type="button">மூடு</button></div>`);
+    bn.innerHTML = it('dash', 'Home', 'home') + it('students', 'Students', 'users') + it('select', 'தெரிவு', 'stop') + it('results', 'Results', 'medal') + `<button type="button" id="bnMore" class="${['teams', 'march', 'numbers', 'news', 'config', 'home', 'schedule', 'formsadmin'].includes(r0) ? 'on' : ''}">${ico('menu', '')}<span>More</span></button>`;
+    $('#bnMore').onclick = () => modal(`<h3>Menu</h3><div class="grid g2">${[['home', 'மாணவர் பக்கம்', 'flag'], ...STAFF_PAGES.filter(([k]) => !['dash', 'students', 'select', 'results'].includes(k) && pageOk(k))].map(([k, t, ic]) => `<a class="btn line" style="justify-content:flex-start" href="#${k}">${ico(ic)} ${t}</a>`).join('')}</div><div class="row" style="margin-top:12px"><button class="btn line" data-close type="button">மூடு</button></div>`);
   }
   const r = route(); const pc = pendingCount();
-  nav.innerHTML = `<a href="#home" class="${r === 'home' ? 'on' : ''}">மாணவர் பக்கம்</a>` + STAFF_PAGES.filter(([k]) => k !== 'config' || S.role === 'admin').map(([k, t]) => `<a href="#${k}" class="${r === k ? 'on' : ''}">${t}${k === 'select' && pc ? ` <span class="n">${pc}</span>` : ''}</a>`).join('');
+  nav.innerHTML = `<a href="#home" class="${r === 'home' ? 'on' : ''}">மாணவர் பக்கம்</a>` + STAFF_PAGES.filter(([k]) => pageOk(k)).map(([k, t]) => `<a href="#${k}" class="${r === k ? 'on' : ''}">${t}${k === 'select' && pc ? ` <span class="n">${pc}</span>` : ''}</a>`).join('');
 }
 
 function render() {
   $$('.modal').forEach(m => m.remove());
   renderChrome();
   const r = route();
+  if (r === 'forms') S.from = 'forms';
+  document.body.classList.toggle('formsmode', !isStaff() && (r === 'forms' || r === 'consent' || (r === 'form' && S.from === 'forms')));
   const staffOnly = STAFF_PAGES.map(x => x[0]);
   if (staffOnly.includes(r) && !isStaff()) { location.hash = 'home'; return; }
-  if (r === 'config' && S.role !== 'admin') { location.hash = 'dash'; return; }
-  const fn = { home: pHome, me: pMe, form: pForm, rules: pRules, points: pPoints, dash: pDash, students: pStudents, select: pSelect, teams: pTeams, march: pMarch, numbers: pNumbers, results: pResults, news: pNews, config: pConfig }[r] || pHome;
+  if (staffOnly.includes(r) && !pageOk(r)) { location.hash = 'dash'; return; }
+  const fn = { forms: pForms, consent: pConsent, schedule: pSchedule, formsadmin: pFormsAdmin, home: pHome, me: pMe, form: pForm, rules: pRules, points: pPoints, dash: pDash, students: pStudents, select: pSelect, teams: pTeams, march: pMarch, numbers: pNumbers, results: pResults, news: pNews, config: pConfig }[r] || pHome;
   app.innerHTML = ''; fn();
   window.scrollTo(0, 0);
 }
 
 /* ---------- public: home ---------- */
 function pHome() {
+  S.from = '';
   const news = (S.board?.news || Object.values(S.db.news)).slice().sort((a, b) => (b.pinned - a.pinned) || String(b.at).localeCompare(String(a.at)));
   const t = totals();
   app.innerHTML = installBanner() + `
@@ -324,9 +358,12 @@ function pHome() {
     <a class="tile t-c" href="#rules">${ico('book')}<span>விதிமுறைகள்<br><small>Rules & Points</small></span></a>
     <a class="tile t-d" href="#me">${ico('flag')}<span>என் போட்டிகள்<br><small>My events</small></span></a>
   </div>
+  <section class="card" style="margin-top:16px"><div class="sec-t" style="margin-top:0">${ico('cal')} Selection & Practice அட்டவணை</div>
+    ${schUpcoming().slice(0, 8).map(it => schCard(it, false)).join('') || '<div class="empty">வரவிருக்கும் தெரிவுப் போட்டிகள் / பயிற்சிகள் இங்கே அறிவிக்கப்படும்</div>'}
+    <div class="row" style="margin-top:8px"><a class="btn sm" href="#forms">${ico('form')} Student Forms – படிவங்கள்</a></div></section>
   <div class="grid g2" style="margin-top:16px">
     <section class="card news"><div class="sec-t" style="margin-top:0">${ico('news')} இல்ல செய்திகள் (News)</div>
-      ${news.length ? news.slice(0, 8).map(n => `<div class="n">${n.pinned ? '<div class="pin">📌 முக்கியம்</div>' : ''}<b>${esc(n.title)}</b><div class="muted small">${fmtDate(n.at)}</div><div style="white-space:pre-wrap">${esc(n.body)}</div></div>`).join('') : '<div class="empty">இன்னும் செய்திகள் இல்லை</div>'}
+      ${news.length ? news.slice(0, 8).map(n => `<div class="n">${n.pinned ? '<div class="pin">📌 முக்கியம்</div>' : ''}<b>${esc(n.title)}</b><div class="muted small">${fmtDate(n.at)}</div><div style="white-space:pre-wrap">${esc(n.body)}</div><a class="btn sm ghost" style="margin-top:6px" href="${esc(waHref(newsText(n)))}" target="_blank" rel="noopener">WhatsApp share</a></div>`).join('') : '<div class="empty">இன்னும் செய்திகள் இல்லை</div>'}
     </section>
     <section class="card"><div class="sec-t" style="margin-top:0">${ico('trophy')} எமது Sports</div>
       <div class="chips">${Object.entries(GAMES).map(([k, g]) => `<span class="chip" style="color:${g.c}">${ico(k)}<span style="color:var(--ink)">${g.ta}</span></span>`).join('')}</div>
@@ -347,6 +384,148 @@ async function openMe(ix, next = 'me') {
 function askIndex(next) {
   app.innerHTML = `<div class="card" style="max-width:520px;margin:20px auto"><h2>சுட்டெண் (Index No)</h2><p class="muted">தொடர உங்கள் சுட்டெண்ணை இடவும்.</p><form class="row" id="f2"><input id="ix2" inputmode="numeric" placeholder="சுட்டெண்ணை இடவும்"><button class="btn" type="submit">தொடர்க</button></form></div>`;
   $('#f2').addEventListener('submit', e => { e.preventDefault(); openMe($('#ix2').value, next); });
+}
+
+/* ---------- sharing ---------- */
+const waHref = text => 'https://wa.me/?text=' + encodeURIComponent(text);
+function copyText(text) { try { navigator.clipboard.writeText(text).then(() => toast('Copy செய்யப்பட்டது ✓'), () => toast('Copy செய்ய முடியவில்லை')); } catch (e) { toast('Copy செய்ய முடியவில்லை'); } }
+const formsLink = () => location.href.split('#')[0] + '#forms';
+const appLink = () => location.href.split('#')[0];
+function newsText(n) { return `🏆 Ruby House\n*${n.title}*\n${n.body || ''}\n\n${appLink()}`; }
+
+/* ---------- schedule (selection trials, practice, meetings) ---------- */
+const SCH_KINDS = { trial: 'Selection Trial – தெரிவுப் போட்டி', practice: 'Practice – பயிற்சி', meeting: 'Meeting – கூட்டம்', match: 'Match / Event – போட்டி' };
+const SCH_ICON = { trial: 'stop', practice: 'run', meeting: 'users', match: 'trophy' };
+const fmtDay = d => { const x = new Date(d + 'T00:00:00'); return isNaN(x) ? d : x.toLocaleDateString('en-GB', { weekday: 'short', day: '2-digit', month: 'short' }); };
+const fmtTime = t => { if (!t) return ''; const [h, m] = t.split(':').map(Number); return `${((h + 11) % 12) + 1}:${String(m).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`; };
+const schWho = it => `${(it.ages || []).length ? it.ages.join(', ') : 'எல்லா வயதும்'} · ${it.gender === 'B' ? 'Boys' : it.gender === 'G' ? 'Girls' : 'Boys & Girls'}`;
+function schText(it) { return `🏆 Ruby House – ${SCH_KINDS[it.kind] || it.kind}\n*${it.sport}*\n👥 ${schWho(it)}\n📅 ${fmtDay(it.date)}${it.time ? ' · ' + fmtTime(it.time) : ''}\n📍 ${it.venue || 'School Ground'}${it.note ? '\n📝 ' + it.note : ''}\n\n${appLink()}`; }
+function schCard(it, staff) {
+  const d = new Date(it.date + 'T00:00:00'); const past = it.date < today();
+  return `<div class="sch ${past ? 'past' : ''}"><div class="dt"><b>${isNaN(d) ? '?' : d.getDate()}</b><span>${isNaN(d) ? '' : d.toLocaleDateString('en-GB', { month: 'short' })}</span></div>
+   <div style="flex:1;min-width:0"><div class="small" style="color:var(--ruby);font-weight:700">${ico(SCH_ICON[it.kind] || 'cal', 'ico')} ${esc(SCH_KINDS[it.kind] || it.kind)}</div><div class="nm" style="font-size:17px">${esc(it.sport)}</div>
+   <div class="small muted">${esc(schWho(it))} · ${esc(fmtDay(it.date))}${it.time ? ' · ' + esc(fmtTime(it.time)) : ''} · 📍 ${esc(it.venue || 'School Ground')}</div>${it.note ? `<div class="small">${esc(it.note)}</div>` : ''}
+   <div class="row" style="margin-top:6px"><a class="btn sm ghost" href="${esc(waHref(schText(it)))}" target="_blank" rel="noopener">WhatsApp share</a>${staff ? `<button type="button" class="btn sm line" data-cp="${esc(it.id)}">Copy</button>${can('news') ? `<button type="button" class="btn sm line" data-tonews="${esc(it.id)}">News ஆக்கு</button>` : ''}<button type="button" class="btn sm line" data-ed="${esc(it.id)}">திருத்து</button><button type="button" class="btn sm danger" data-rm="${esc(it.id)}">நீக்கு</button>` : ''}</div></div></div>`;
+}
+function schUpcoming() { return (isStaff() ? Object.values(S.db.schedule || {}) : (S.board?.schedule || [])).filter(it => it.date >= today()).sort((a, b) => (a.date + (a.time || '')).localeCompare(b.date + (b.time || ''))); }
+function pSchedule() {
+  const all = Object.values(S.db.schedule || {}).sort((a, b) => (a.date + (a.time || '')).localeCompare(b.date + (b.time || '')));
+  const up = all.filter(it => it.date >= today()), past = all.filter(it => it.date < today()).reverse();
+  app.innerHTML = `<div class="h"><h2>Schedule – அட்டவணை</h2><button class="btn sm" id="nsch" type="button">+ புதிய நிகழ்வு</button></div>
+  <p class="muted small" style="margin-top:-6px">தெரிவுப் போட்டி, பயிற்சி, கூட்டங்களை இங்கே இடுங்கள். இவை எல்லா மாணவர்களுக்கும் முகப்புப் பக்கத்தில் தெரியும். "WhatsApp share" மூலம் groups-க்கு அனுப்பலாம்.</p>
+  <div class="card"><div class="sec-t" style="margin-top:0">${ico('cal')} வரவிருப்பவை <span class="tag grey">${up.length}</span></div>${up.map(it => schCard(it, true)).join('') || '<div class="empty">வரவிருக்கும் நிகழ்வுகள் இல்லை</div>'}</div>
+  ${past.length ? `<div class="card" style="margin-top:12px"><div class="sec-t" style="margin-top:0">முடிந்தவை</div>${past.slice(0, 30).map(it => schCard(it, true)).join('')}</div>` : ''}`;
+  $('#nsch').addEventListener('click', () => schEdit(null));
+  $$('[data-ed]', app).forEach(b => b.addEventListener('click', () => schEdit(S.db.schedule[b.dataset.ed])));
+  $$('[data-rm]', app).forEach(b => b.addEventListener('click', () => confirmBox('இந்த நிகழ்வை நீக்கவா?', async () => { await del('schedule', b.dataset.rm); render(); })));
+  $$('[data-cp]', app).forEach(b => b.addEventListener('click', () => copyText(schText(S.db.schedule[b.dataset.cp]))));
+  $$('[data-tonews]', app).forEach(b => b.addEventListener('click', async () => { const it = S.db.schedule[b.dataset.tonews]; await put('news', { id: 'n' + Date.now(), title: `${(SCH_KINDS[it.kind] || '').split(' – ')[0]}: ${it.sport} – ${fmtDay(it.date)}`, body: schText(it).replace(/\n\n\S+$/, '').replace(/\*/g, ''), pinned: false, at: nowIso() }); toast('News ஆக வெளியிடப்பட்டது ✓'); }));
+}
+function schEdit(it) {
+  const names = [...EV_ORDER.map(c => EV[c].en), ...Object.values(GAMES).map(g => g.en), 'Athletics – எல்லா போட்டிகளும்', 'March Past', 'Team Games – எல்லாம்'];
+  const ages = new Set(it?.ages || []);
+  modal(`<h3>${it ? 'நிகழ்வைத் திருத்து' : 'புதிய நிகழ்வு'}</h3>
+   <label class="f">வகை</label><select id="sk">${Object.entries(SCH_KINDS).map(([k, t]) => `<option value="${k}" ${it?.kind === k ? 'selected' : ''}>${t}</option>`).join('')}</select>
+   <label class="f">விளையாட்டு / போட்டி</label><input id="ssp" list="sspl" value="${esc(it?.sport || '')}" placeholder="உ-ம் 100m, Football, Long Jump"><datalist id="sspl">${names.map(n => `<option value="${esc(n)}">`).join('')}</datalist>
+   <label class="f">வயதுப் பிரிவு (எதுவும் தெரிவு செய்யாவிட்டால் எல்லோரும்)</label><div class="chips" id="sag">${AGES.map(a => `<button type="button" class="chip ${ages.has(a) ? 'on' : ''}" data-a="${a}" style="min-height:38px;padding:4px 12px">${a}</button>`).join('')}</div>
+   <label class="f">யாருக்கு</label><select id="sg"><option value="BG">Boys & Girls</option><option value="B" ${it?.gender === 'B' ? 'selected' : ''}>Boys</option><option value="G" ${it?.gender === 'G' ? 'selected' : ''}>Girls</option></select>
+   <div class="grid g2"><div><label class="f">திகதி</label><input id="sd" type="date" value="${esc(it?.date || today())}"></div><div><label class="f">நேரம்</label><input id="st" type="time" value="${esc(it?.time || '14:30')}"></div></div>
+   <label class="f">இடம்</label><input id="sv" value="${esc(it?.venue || 'School Ground')}">
+   <label class="f">குறிப்பு (கொண்டுவர வேண்டியவை போன்றவை)</label><textarea id="sn">${esc(it?.note || '')}</textarea>
+   <div class="row" style="margin-top:12px"><button class="btn" id="ssv" type="button">Save</button><button class="btn line" data-close type="button">மூடு</button></div>`, (b, close) => {
+    $('#sag', b).addEventListener('click', e => { const c = e.target.closest('[data-a]'); if (c) c.classList.toggle('on'); });
+    $('#ssv', b).addEventListener('click', async () => {
+      const row = { id: it?.id || ('s' + Date.now()), kind: $('#sk', b).value, sport: $('#ssp', b).value.trim(), ages: $$('#sag .on', b).map(x => x.dataset.a), gender: $('#sg', b).value, date: $('#sd', b).value, time: $('#st', b).value, venue: $('#sv', b).value.trim(), note: $('#sn', b).value.trim(), rec_by: S.role, at: nowIso() };
+      if (!row.sport) return toast('விளையாட்டை இடவும்'); if (!row.date) return toast('திகதியை இடவும்');
+      await put('schedule', row); close(); toast('Save ✓ – மாணவர்களுக்கு இப்போது தெரியும்'); render();
+    });
+  });
+}
+
+/* ---------- public: separate student forms link (#forms) ---------- */
+function pForms() {
+  S.from = 'forms';
+  const d = S.me;
+  const head = `<section class="formhero"><img src="${$('.top img').getAttribute('src')}" alt=""><div><h1>Student Forms</h1><div>மாணவர் படிவங்கள் · Ruby House 2027</div></div></section>`;
+  if (!d) {
+    app.innerHTML = head + `<div class="card" style="max-width:560px;margin:14px auto"><h2 style="font-size:22px">உங்கள் சுட்டெண்</h2><p class="muted" style="margin-top:4px">விருப்பப் படிவம், பெற்றோர் அனுமதிப் படிவம் இரண்டையும் இங்கே நிரப்பலாம்.</p><form class="idbox" id="fx" style="border:1px solid var(--line)"><input id="fix" inputmode="numeric" autocomplete="off" placeholder="சுட்டெண்ணை இடவும்" aria-label="சுட்டெண்"><button class="btn" type="submit">தொடர்க →</button></form></div>`;
+    $('#fx').addEventListener('submit', e => { e.preventDefault(); openMe($('#fix').value, 'forms'); });
+    return;
+  }
+  const s = d.student, a = ageOf(s);
+  const step = (n, title, sub, done, href, ic) => `<a class="fstep ${done ? 'done' : ''}" href="#${href}"><span class="num">${done ? '✓' : n}</span><span style="flex:1"><b>${title}</b><span class="small muted" style="display:block">${sub}</span></span>${done ? '<span class="tag ok">அனுப்பப்பட்டது</span>' : '<span class="tag warn">நிரப்பவும்</span>'}${ico(ic)}</a>`;
+  app.innerHTML = head + `<div style="max-width:640px;margin:14px auto">
+   <div class="card"><div class="row" style="justify-content:space-between"><div><b style="font-size:18px">${esc(s.name)}</b><div class="small muted">சுட்டெண் ${esc(s.index_no)} · ${esc(s.cls)} · ${GEN_S[s.gender]} · ${esc(agLabel(a.ag))}</div></div><button type="button" class="btn line sm" id="fsw">வேறு சுட்டெண்</button></div></div>
+   <div class="grid" style="margin-top:12px">
+    ${step(1, 'விருப்பப் படிவம் (Interest Form)', 'விரும்பும் போட்டிகள், Team Games, பணிக்குழு', d.has_interest, 'form', 'trophy')}
+    ${step(2, 'பெற்றோர் அனுமதிப் படிவம் (Parent Consent)', 'பெற்றோர் / பாதுகாவலர் நிரப்ப வேண்டும்', d.has_consent, 'consent', 'form')}
+   </div>
+   <p class="small muted" style="margin-top:12px">இரண்டையும் மீண்டும் திறந்து மாற்றலாம். கேள்விகள் இருந்தால் இல்லப் பொறுப்பாசிரியரைத் தொடர்புகொள்ளவும்.</p></div>`;
+  $('#fsw').addEventListener('click', () => { S.me = null; try { sessionStorage.removeItem('ruby_ix'); } catch (e) { } render(); });
+}
+function pConsent() {
+  const d = S.me; if (!d) { S.from = 'forms'; return pForms(); }
+  const s = d.student, p = d.consent || {};
+  const CONDS = ['Asthma – ஆஸ்துமா', 'Heart condition – இதய நோய்', 'Fits / Epilepsy – வலிப்பு', 'Allergy – ஒவ்வாமை', 'Recent injury / surgery – அண்மைய காயம்', 'Diabetes – நீரிழிவு'];
+  app.innerHTML = `<div class="h"><div><h2>பெற்றோர் அனுமதிப் படிவம்</h2><div class="muted">Parent Consent & Medical · ${esc(s.name)} · ${esc(s.cls)}</div></div></div>
+  <div class="card" style="max-width:720px">
+   <p class="small muted" style="margin-top:0">இந்தப் படிவத்தைப் <b>பெற்றோர் அல்லது பாதுகாவலர்</b> நிரப்ப வேண்டும். தகவல்கள் ஆசிரியர்களுக்கு மட்டுமே தெரியும்.</p>
+   <div class="grid g2"><div><label class="f" for="cpn">பெற்றோர் / பாதுகாவலர் பெயர் *</label><input id="cpn" value="${esc(p.parent_name || '')}"></div>
+   <div><label class="f" for="crl">உறவுமுறை *</label><select id="crl">${['Father – தந்தை', 'Mother – தாய்', 'Guardian – பாதுகாவலர்'].map(x => `<option ${p.relation === x ? 'selected' : ''}>${x}</option>`).join('')}</select></div>
+   <div><label class="f" for="cwa">WhatsApp இலக்கம் *</label><input id="cwa" inputmode="tel" placeholder="07X XXX XXXX" value="${esc(p.whatsapp || d.interest?.whatsapp || '')}"></div>
+   <div><label class="f" for="cem">அவசரத் தொடர்பு (பெயர் & இலக்கம்)</label><input id="cem" value="${esc(p.emergency || '')}"></div></div>
+   <div class="sec-t">உடல்நிலை (Medical)</div><div class="chips" id="ccd">${CONDS.map(x => `<button type="button" class="chip" data-c="${esc(x.split(' – ')[0])}">${esc(x)}</button>`).join('')}</div>
+   <label class="f" for="cmd">விபரம் / வேறு நோய்கள்</label><textarea id="cmd" placeholder="இல்லையெனில் 'இல்லை' என்று இடவும்">${esc(p.medical || '')}</textarea>
+   <label class="f" for="cmi">தொடர்ந்து பயன்படுத்தும் மருந்துகள்</label><input id="cmi" value="${esc(p.medicine || '')}">
+   <div class="box2" style="margin-top:14px;border-color:var(--ruby);border-radius:12px"><label class="row" style="align-items:flex-start;gap:10px"><input type="checkbox" id="cag" style="width:24px;min-height:24px;margin-top:3px"><span>என் பிள்ளை <b>${esc(s.name)}</b> Ruby House பயிற்சிகள், தெரிவுப் போட்டிகள், இல்ல விளையாட்டுப் போட்டி 2027 ஆகியவற்றில் பங்குபற்ற அனுமதிக்கிறேன். தேவைப்படின் பாடசாலை முதலுதவி வழங்கவும், அவசர நிலையில் என்னைத் தொடர்புகொள்ளவும் சம்மதிக்கிறேன்.</span></label>
+   <label class="f" for="csg">பெற்றோர் / பாதுகாவலர் பெயர் (கையொப்பத்துக்குப் பதிலாக) *</label><input id="csg" value="${esc(p.consent_name || '')}"></div>
+   <p class="small muted">பாடசாலை கேட்டால், கையொப்பமிட்ட அச்சுப் படிவத்தையும் இல்லப் பொறுப்பாசிரியரிடம் கையளிக்கவும்.</p>
+   <div class="row"><button class="btn" id="csb" type="button">அனுப்பு (Submit)</button><a class="btn line" href="#forms">பின்</a></div></div>`;
+  $('#ccd').addEventListener('click', e => { const c = e.target.closest('[data-c]'); if (c) c.classList.toggle('on'); });
+  $('#csb').addEventListener('click', async () => {
+    const wa = $('#cwa').value.replace(/[\s-]/g, '');
+    if (!$('#cpn').value.trim()) return toast('பெற்றோர் பெயரை இடவும்');
+    if (!/^(\+?94|0)?7\d{8}$/.test(wa)) return toast('சரியான WhatsApp இலக்கத்தை இடவும் (07XXXXXXXX)');
+    if (!$('#cag').checked) return toast('அனுமதிப் பெட்டியை tick செய்யவும்');
+    if (!$('#csg').value.trim()) return toast('பெற்றோர் பெயரை (கையொப்பம்) இடவும்');
+    const data = { parent_name: $('#cpn').value.trim(), relation: $('#crl').value, whatsapp: wa, emergency: $('#cem').value.trim(), conditions: $$('#ccd .on').map(x => x.dataset.c), medical: $('#cmd').value.trim(), medicine: $('#cmi').value.trim(), agree: true, sign_name: $('#csg').value.trim() };
+    $('#csb').disabled = true;
+    try { await submitConsent(s.index_no, data); S.me.has_consent = true; toast('நன்றி! அனுமதிப் படிவம் கிடைத்தது ✓', 3500); go('forms'); }
+    catch (err) { toast('அனுப்ப முடியவில்லை: ' + (err.message || err), 4000); $('#csb').disabled = false; }
+  });
+}
+
+/* ---------- staff: forms management ---------- */
+function pFormsAdmin() {
+  const F = S.fa || (S.fa = { grade: '', st: '' });
+  const st = Object.values(S.db.students);
+  const hasI = s => !!S.db.interests[s.index_no], hasC = s => !!S.db.priv[s.index_no]?.consent_online, hasP = s => !!S.db.priv[s.index_no]?.consent;
+  const l = st.filter(s => (!F.grade || String(s.grade) === F.grade) && (!F.st || (F.st === 'noi' ? !hasI(s) : F.st === 'noc' ? !hasC(s) : F.st === 'nop' ? !hasP(s) : F.st === 'done' ? hasI(s) && hasC(s) : true)))
+    .sort((a, b) => a.grade - b.grade || a.cls.localeCompare(b.cls) || a.name.localeCompare(b.name));
+  const msg = `🏆 Ruby House மாணவர்களே!\nவிருப்பப் படிவம் & பெற்றோர் அனுமதிப் படிவத்தை இங்கே நிரப்புங்கள்:\n${formsLink()}\nஉங்கள் சுட்டெண்ணை (Index No) இட்டுத் தொடங்குங்கள்.`;
+  app.innerHTML = `<div class="h"><h2>Forms – படிவங்கள்</h2></div>
+  <div class="card formlink"><div class="small muted">மாணவர்களுக்கான தனி link</div><div class="lk">${esc(formsLink())}</div>
+   <div class="row" style="margin-top:8px"><button type="button" class="btn sm" id="fcp">Link-ஐ copy செய்</button><a class="btn sm ghost" href="${esc(waHref(msg))}" target="_blank" rel="noopener">WhatsApp groups-க்கு அனுப்பு</a><a class="btn sm line" href="#forms">படிவத்தைப் பார்</a></div></div>
+  <div class="grid g4" style="margin-top:12px">
+   <div class="kpi alt"><span>விருப்பப் படிவம்</span><b>${st.filter(hasI).length}</b><span class="small muted">/ ${st.length}</span></div>
+   <div class="kpi alt"><span>Online அனுமதி</span><b>${st.filter(hasC).length}</b><span class="small muted">பெற்றோர் நிரப்பியது</span></div>
+   <div class="kpi alt"><span>கையொப்பப் படிவம்</span><b>${st.filter(hasP).length}</b><span class="small muted">அச்சுப் பிரதி கிடைத்தது</span></div>
+   <div class="kpi alt"><span>இரண்டும் முடிந்தது</span><b>${st.filter(s => hasI(s) && hasC(s)).length}</b></div>
+  </div>
+  <div class="card" style="margin-top:12px"><div class="grid g4">
+    <select id="fgr"><option value="">எல்லா தரங்களும்</option>${Array.from({ length: 13 }, (_, i) => `<option ${F.grade == i + 1 ? 'selected' : ''} value="${i + 1}">தரம் ${i + 1}</option>`).join('')}</select>
+    <select id="fst"><option value="">அனைவரும்</option><option value="noi" ${F.st === 'noi' ? 'selected' : ''}>விருப்பப் படிவம் அனுப்பாதவர்</option><option value="noc" ${F.st === 'noc' ? 'selected' : ''}>அனுமதிப் படிவம் அனுப்பாதவர்</option><option value="nop" ${F.st === 'nop' ? 'selected' : ''}>அச்சுப் பிரதி இல்லாதவர்</option><option value="done" ${F.st === 'done' ? 'selected' : ''}>இரண்டும் முடிந்தவர்</option></select>
+    <button type="button" class="btn ghost sm" id="fcsv">இந்தப் பட்டியல் (CSV)</button><button type="button" class="btn ghost sm" id="fvcf">Contacts (.vcf)</button></div>
+   <div class="muted small" style="margin:8px 0">${l.length} மாணவர்கள் · "அச்சு" பொத்தான் = கையொப்பமிட்ட படிவம் கிடைத்ததாகக் குறி</div>
+   <div class="list">${l.slice(0, 400).map(s => { const p = S.db.priv[s.index_no] || {}; return `<div class="it"><div style="flex:1;min-width:140px"><div class="nm">${esc(s.name)}</div><div class="muted small">${esc(s.cls)} · ${esc(s.index_no)}${p.consent_online ? ` · பெற்றோர்: ${esc(p.consent_name || p.parent_name || '')}` : ''}</div></div>
+     <span class="tag ${hasI(s) ? 'ok' : 'grey'}">${hasI(s) ? '✓' : '✗'} விருப்பம்</span><span class="tag ${hasC(s) ? 'ok' : 'grey'}">${hasC(s) ? '✓' : '✗'} அனுமதி</span>
+     <button type="button" class="btn sm ${hasP(s) ? '' : 'line'}" data-pp="${esc(s.index_no)}">${hasP(s) ? '✓ அச்சு' : 'அச்சு'}</button></div>`; }).join('') || '<div class="empty">யாரும் இல்லை</div>'}</div></div>`;
+  $('#fcp').addEventListener('click', () => copyText(formsLink()));
+  $('#fgr').addEventListener('change', e => { F.grade = e.target.value; render(); });
+  $('#fst').addEventListener('change', e => { F.st = e.target.value; render(); });
+  $$('[data-pp]', app).forEach(b => b.addEventListener('click', async () => { const ix = b.dataset.pp, p = S.db.priv[ix] || {}; await put('priv', { ...p, index_no: ix, consent: !p.consent }); render(); }));
+  $('#fcsv').addEventListener('click', () => csv([['Index No', 'Name', 'Class', 'Interest form', 'Online consent', 'Signed paper', 'Parent', 'WhatsApp']].concat(l.map(s => { const p = S.db.priv[s.index_no] || {}; return [s.index_no, s.name, s.cls, hasI(s) ? 'Yes' : 'No', hasC(s) ? 'Yes' : 'No', hasP(s) ? 'Yes' : 'No', p.parent_name || '', phoneOf(s.index_no)]; })), 'Ruby_forms_status.csv'));
+  $('#fvcf').addEventListener('click', () => vcf(l, 'forms'));
 }
 
 /* ---------- public: my page ---------- */
@@ -392,7 +571,7 @@ function pForm() {
     <p class="muted small" style="margin-top:0">உங்களுக்கு விருப்பமானவற்றைத் தொடுங்கள். இது தெரிவு அல்ல; தெரிவுப் போட்டிக்கு (trials) உங்களை அழைக்க உதவும். ${GEN_S[g] === 'Boys' ? 'Boys' : 'Girls'}-க்கான போட்டிகள் மட்டும் காட்டப்படுகின்றன.</p>
     ${evs.length ? groups.map(([k, t, ic]) => { const l = evs.filter(c => EV[c].k === k && (c !== 'RR' || rrOk)); return l.length ? `<div class="sec-t">${ico(ic)} ${t}</div><div class="chips">${l.map(c => `<button type="button" class="chip ${on.has(c) ? 'on' : ''}" data-v="${c}" data-t="ev">${esc(EV[c].ta)}</button>`).join('')}</div>` : ''; }).join('') : `<div class="tag warn" style="margin:8px 0">உங்கள் வயதுப் பிரிவுக்கு மெய்வல்லுநர் போட்டிகள் இல்லை; குழு விளையாட்டு, பணிக்குழுக்களைத் தெரிவு செய்யலாம்.</div>`}
     <div class="sec-t">${ico('trophy')} Team Games – குழு விளையாட்டுகள்</div>
-    <div class="chips">${gamesFor(g).map(k => `<button type="button" class="chip ${on.has(k) ? 'on' : ''}" data-v="${k}" data-t="game" style="color:${GAMES[k].c}">${ico(k)}<span style="color:var(--ink)">${GAMES[k].ta}</span></button>`).join('')}</div>
+    <div class="chips">${(gamesFor(g, a.ag).length ? '' : '<span class="muted small">உங்கள் வயதுப் பிரிவுக்கு குழு விளையாட்டுகள் இல்லை</span>')}${gamesFor(g, a.ag).map(k => `<button type="button" class="chip ${on.has(k) ? 'on' : ''}" data-v="${k}" data-t="game" style="color:${GAMES[k].c}">${ico(k)}<span style="color:var(--ink)">${GAMES[k].ta}</span></button>`).join('')}</div>
     <div class="sec-t">${ico('flag')} Duty Team – நீங்கள் உதவ விரும்பும் குழு</div>
     <div class="chips">${Object.entries(DUTIES).map(([k, t]) => `<button type="button" class="chip ${on.has(k) ? 'on' : ''}" data-v="${k}" data-t="duty">${esc(t)}</button>`).join('')}</div>
     <div class="grid g2" style="margin-top:8px">
@@ -402,7 +581,7 @@ function pForm() {
     <label class="f" for="ex">முன்னைய அனுபவம் / சாதனைகள்</label><textarea id="ex">${esc(prev.experience || '')}</textarea>
     <label class="f" for="md">உடல்நலக் குறிப்பு (ஆஸ்துமா, இதய நோய், ஒவ்வாமை, காயம்) – ஆசிரியர்கள் மட்டும் பார்ப்பார்கள்</label><textarea id="md">${esc(prev.medical || '')}</textarea>
     <p class="small muted">பெற்றோர் அனுமதிப் படிவம் (Parent Consent): கையொப்பத்துடன் இல்லத் தலைவரிடம் கையளிக்கவும்.</p>
-    <div class="row"><button class="btn" id="sub" type="button">அனுப்பு (Submit)</button><a class="btn line" href="#me">பின்</a></div>
+    <div class="row"><button class="btn" id="sub" type="button">அனுப்பு (Submit)</button><a class="btn line" href="#${S.from === 'forms' ? 'forms' : 'me'}">பின்</a></div>
   </div>`;
   $('.card', app).addEventListener('click', e => { const c = e.target.closest('.chip[data-v]'); if (c) c.classList.toggle('on'); });
   $('#sub').addEventListener('click', async () => {
@@ -412,7 +591,7 @@ function pForm() {
     const data = { events: pick('ev'), games: pick('game'), duties: pick('duty'), whatsapp: wa.replace(/[\s-]/g, ''), parent_name: $('#pn').value.trim(), experience: $('#ex').value.trim(), medical: $('#md').value.trim() };
     if (!data.events.length && !data.games.length && !data.duties.length) { toast('குறைந்தது ஒன்றைத் தெரிவு செய்யவும்'); return; }
     $('#sub').disabled = true;
-    try { await submitInterest(s.index_no, data); S.me.has_interest = true; S.me.interest = data; toast('நன்றி! உங்கள் படிவம் கிடைத்தது ✓', 3500); go('me'); }
+    try { await submitInterest(s.index_no, data); S.me.has_interest = true; S.me.interest = data; toast('நன்றி! உங்கள் படிவம் கிடைத்தது ✓', 3500); go(S.from === 'forms' ? 'forms' : 'me'); }
     catch (err) { toast('அனுப்ப முடியவில்லை: ' + (err.message || err), 4000); $('#sub').disabled = false; }
   });
 }
@@ -467,10 +646,11 @@ function pDash() {
   const top = Object.entries(evInt).sort((a, b) => b[1] - a[1]).slice(0, 8); const mx = Math.max(1, ...top.map(x => x[1]));
   const dq = st.filter(s => ageOf(s).bad || !/^\d{5}$/.test(s.index_no));
   app.innerHTML = `<div class="h"><h2>Dashboard</h2>${LIVE ? '<button class="btn line sm" id="rf" type="button">↻ புதுப்பி</button>' : '<span class="tag warn">DEMO mode: data இந்த device-இல் மட்டும்</span>'}</div>
+  ${LIVE && !st.length ? `<div class="card" style="border:2px solid var(--bad);margin-bottom:12px"><b style="color:var(--bad)">மாணவர் பட்டியல் load ஆகவில்லை.</b><div class="small">Supabase-இல் students-seed.sql run செய்யப்பட்டதா என்றும், இந்த login (${esc(ROLE_TA[S.role])}) Authentication → Users-இல் சரியான email-உடன் உள்ளதா என்றும் சரிபார்க்கவும். பின் ↻ புதுப்பி அழுத்தவும்.</div></div>` : ''}
   <div class="grid g4">
     <div class="kpi"><span>Ruby Points</span><b>${t.all}</b></div>
     <div class="kpi alt"><span>மாணவர்கள்</span><b>${st.length}</b><span class="small muted">Boys ${st.filter(s => s.gender === 'B').length} · Girls ${st.filter(s => s.gender === 'G').length}</span></div>
-    <div class="kpi alt"><span>விருப்பப் படிவங்கள்</span><b>${ints}</b></div>
+    <a class="kpi alt" href="#formsadmin" style="text-decoration:none;color:inherit"><span>விருப்பப் படிவங்கள்</span><b>${ints}</b><span class="small muted">Online அனுமதி ${Object.values(S.db.priv).filter(p => p.consent_online).length}</span></a>
     ${can('private') ? `<div class="kpi alt"><span>Consent கிடைத்தது</span><b>${cons}</b></div>` : ''}
     <div class="kpi alt"><span>DOB சரிபார்ப்பு</span><b>${st.filter(s => s.dob_ok).length}</b><span class="small muted">DOB உள்ளவை ${st.filter(s => s.dob && !ageOf(s).bad).length} / ${st.length}</span></div>
     <div class="kpi alt"><span>தெரிவான வீரர்கள்</span><b>${ath.length}</b><span class="small muted">Number உள்ளவர்கள் ${withNo}</span></div>
@@ -491,14 +671,14 @@ function pDash() {
 /* ---------- staff: students ---------- */
 function filteredStudents() {
   const f = S.stu, q = f.q.toLowerCase();
-  return Object.values(S.db.students).filter(s => (!q || s.name.toLowerCase().includes(q) || s.index_no.includes(q) || (s.comp_no || '').includes(q)) && (!f.grade || String(s.grade) === f.grade) && (!f.g || s.gender === f.g) && (!f.ag || ageOf(s).ag === f.ag) && (!f.only || (f.only === 'int' ? S.db.interests[s.index_no] : f.only === 'noint' ? !S.db.interests[s.index_no] : f.only === 'sel' ? (entriesOf(s.index_no).length || squadsOf(s.index_no).length) : f.only === 'nocons' ? !S.db.priv[s.index_no]?.consent : f.only === 'dobno' ? (!s.dob || ageOf(s).bad) : f.only === 'dobunv' ? !s.dob_ok : true)))
+  return Object.values(S.db.students).filter(s => matchStu(s, f.q) && (!f.grade || String(s.grade) === f.grade) && (!f.g || s.gender === f.g) && (!f.ag || ageOf(s).ag === f.ag) && (!f.only || (f.only === 'int' ? S.db.interests[s.index_no] : f.only === 'noint' ? !S.db.interests[s.index_no] : f.only === 'sel' ? (entriesOf(s.index_no).length || squadsOf(s.index_no).length) : f.only === 'nocons' ? !S.db.priv[s.index_no]?.consent : f.only === 'dobno' ? (!s.dob || ageOf(s).bad) : f.only === 'dobunv' ? !s.dob_ok : true)))
     .sort((a, b) => a.grade - b.grade || a.cls.localeCompare(b.cls) || a.name.localeCompare(b.name));
 }
 function pStudents() {
   const f = S.stu;
   app.innerHTML = `<div class="h"><h2>மாணவர்கள்</h2><div class="row">${can('students') ? '<button class="btn sm" id="add" type="button">+ புதிய மாணவர்</button>' : ''}${can('students') ? `<button class="btn ${S.stu.dobMode ? '' : 'ghost'} sm" id="dobm" type="button">${S.stu.dobMode ? '✓ DOB சரிபார்ப்பு mode' : 'DOB சரிபார்ப்பு'}</button>` : ''}${S.role === 'admin' ? '<button class="btn ghost sm" id="imp" type="button">CSV Import</button>' : ''}${can('contacts') ? '<button class="btn ghost sm" id="vc" type="button">WhatsApp Contacts (.vcf)</button><button class="btn ghost sm" id="cs" type="button">Excel (CSV)</button>' : ''}</div></div>
   <div class="card"><div class="grid g4">
-    <input id="q" placeholder="பெயர் / Index / Number" value="${esc(f.q)}">
+    <input id="q" placeholder="${SEARCH_PH}" value="${esc(f.q)}">
     <select id="gr"><option value="">எல்லா தரங்களும்</option>${Array.from({ length: 13 }, (_, i) => `<option ${f.grade == i + 1 ? 'selected' : ''} value="${i + 1}">தரம் ${i + 1}</option>`).join('')}</select>
     <select id="gn"><option value="">Boys + Girls</option><option value="B" ${f.g === 'B' ? 'selected' : ''}>Boys</option><option value="G" ${f.g === 'G' ? 'selected' : ''}>Girls</option></select>
     <select id="agf"><option value="">எல்லா வயதுப் பிரிவும்</option>${[...AGES, 'YOUNG', 'OVER'].map(a => `<option ${f.ag === a ? 'selected' : ''} value="${a}">${agLabel(a)}</option>`).join('')}</select>
@@ -543,10 +723,13 @@ function studentModal(ix) {
     <div><label class="f">Competitor No</label><input id="m_no" value="${esc(s.comp_no || '')}" ${can('numbers') ? '' : 'disabled'}></div>
     ${priv ? `<div><label class="f">WhatsApp</label><input id="m_wa" value="${esc(p.whatsapp || i?.whatsapp || '')}"></div><div><label class="f">பெற்றோர் பெயர்</label><input id="m_pn" value="${esc(p.parent_name || i?.parent_name || '')}"></div><div><label class="f">Consent</label><select id="m_cs"><option value="">இல்லை</option><option value="1" ${p.consent ? 'selected' : ''}>✓ கையொப்பமிட்ட படிவம் கிடைத்தது</option></select></div>` : ''}
   </div>
+  ${priv && p.consent_online ? `<div class="tag ok" style="margin-top:10px">✓ பெற்றோர் online அனுமதி: ${esc(p.consent_name || '')} (${esc(p.relation || '')}) · ${fmtDate(p.consent_at)}</div>${p.emergency ? `<div class="small" style="margin-top:6px"><b>அவசரத் தொடர்பு:</b> ${esc(p.emergency)}</div>` : ''}${p.medicine ? `<div class="small"><b>மருந்துகள்:</b> ${esc(p.medicine)}</div>` : ''}` : ''}
   ${priv ? `<label class="f">Medical / Allergy</label><textarea id="m_md">${esc(p.medical || i?.medical || '')}</textarea>` : ''}
   ${i ? `<div class="sec-t">விருப்பங்கள்</div><div class="chips">${[...(i.events || []).map(c => EV[c]?.ta), ...(i.games || []).map(c => GAMES[c]?.ta), ...(i.duties || []).map(c => DUTIES[c])].filter(Boolean).map(t => `<span class="tag">${esc(t)}</span>`).join('')}</div>${i.experience ? `<p class="small"><b>அனுபவம்:</b> ${esc(i.experience)}</p>` : ''}` : ix ? '<p class="small muted">விருப்பப் படிவம் இன்னும் இல்லை</p>' : ''}
-  ${ix ? `<div class="sec-t">தெரிவுகள்</div>${entriesOf(ix).map(e => `<span class="tag" style="margin:2px">${esc(evFull(e.ev))} · ${esc(e.slot)}</span>`).join('') || ''}${squadsOf(ix).map(q => `<span class="tag" style="margin:2px">${esc(GAMES[q.game]?.ta)} · ${esc(q.role)}</span>`).join('')}${!entriesOf(ix).length && !squadsOf(ix).length ? '<span class="muted small">இல்லை</span>' : ''}` : ''}
+  ${ix && can('select') ? '<div id="m_sel"></div>' : ''}
+  ${ix && !can('select') ? `<div class="sec-t">தெரிவுகள்</div>${entriesOf(ix).map(e => `<span class="tag" style="margin:2px">${esc(evFull(e.ev))} · ${esc(e.slot)}</span>`).join('') || ''}${squadsOf(ix).map(q => `<span class="tag" style="margin:2px">${esc(GAMES[q.game]?.ta)} · ${esc(q.role)}</span>`).join('')}${!entriesOf(ix).length && !squadsOf(ix).length ? '<span class="muted small">இல்லை</span>' : ''}` : ''}
   <div class="row" style="margin-top:16px">${edit || can('numbers') ? '<button class="btn" id="m_sv" type="button">Save</button>' : ''}${ix ? `<button class="btn ghost" id="m_card" type="button">Athlete Card (A4)</button><button class="btn ghost" id="m_cons" type="button">Consent Form (A4)</button>${s.comp_no ? '<button class="btn ghost" id="m_bib" type="button">Bib (A4)</button>' : ''}` : ''}${ix && S.role === 'admin' ? '<button class="btn danger" id="m_del" type="button">நீக்கு</button>' : ''}<button class="btn line" data-close type="button">மூடு</button></div>`, (b, close) => {
+    if (ix && can('select')) drawStudentSel(ix, $('#m_sel', b));
     $('#m_sv', b)?.addEventListener('click', async () => {
       const nix = ix || $('#m_ix', b).value.trim();
       if (!/^\d{3,6}$/.test(nix)) return toast('Index No சரியில்லை');
@@ -557,7 +740,7 @@ function studentModal(ix) {
       if (!row.name) return toast('பெயர் தேவை');
       try {
         await put('students', row);
-        if (priv) await put('priv', { index_no: nix, whatsapp: $('#m_wa', b).value.trim(), parent_name: $('#m_pn', b).value.trim(), consent: !!$('#m_cs', b).value, medical: $('#m_md', b).value.trim() });
+        if (priv) await put('priv', { ...p, index_no: nix, whatsapp: $('#m_wa', b).value.trim(), parent_name: $('#m_pn', b).value.trim(), consent: !!$('#m_cs', b).value, medical: $('#m_md', b).value.trim() });
         toast('Save செய்யப்பட்டது ✓'); close(); render();
       } catch (e) { }
     });
@@ -570,6 +753,19 @@ function studentModal(ix) {
       await del('students', ix); close(); render(); toast('நீக்கப்பட்டது');
     }));
   });
+}
+function drawStudentSel(ix, box) {
+  if (!box) return;
+  const s = stu(ix), a = ageOf(s), g = s.gender, it = S.db.interests[ix] || {};
+  const evs = AGES.includes(a.ag) ? eventsFor(a.ag, g) : [];
+  const mine = new Set(entriesOf(ix).map(e => e.ev)); const sq = new Set(squadsOf(ix).map(q => q.game));
+  const chip = (k, label, on, star, data) => `<button type="button" class="chip ${on ? 'on' : ''}" ${data}="${esc(k)}" style="min-height:40px;padding:6px 10px">${on ? '✓ ' : ''}${esc(label)}${star ? ' <span class="star">★</span>' : ''}</button>`;
+  box.innerHTML = `<div class="sec-t">${ico('stop')} தெரிவு செய் (Select) <span class="tag ${indivCount(ix) >= set('maxInd') ? 'bad' : 'grey'}">தனிநபர் ${indivCount(ix)}/${set('maxInd')}</span></div>
+   ${evs.length ? SEL_GROUPS.map(([id, t, ic, fn]) => { const l = evs.filter(fn); return l.length ? `<div class="small muted" style="margin:8px 0 4px">${t}</div><div class="chips">${l.map(c => chip(evKey(a.ag, g, c), EV[c].en, mine.has(evKey(a.ag, g, c)), (it.events || []).includes(c), 'data-sev')).join('')}</div>` : ''; }).join('') : `<div class="small muted">${esc(agLabel(a.ag))}: இவருக்கு athletics போட்டிகள் இல்லை${a.est ? ' (வயது ஊகம்; DOB சேர்க்கவும்)' : ''}.</div>`}
+   <div class="small muted" style="margin:8px 0 4px">Team Games (${esc(a.ag)})</div><div class="chips">${gamesFor(g, a.ag).map(k => chip(k, GAMES[k].en, sq.has(k), (it.games || []).includes(k), 'data-sgm')).join('') || '<span class="muted small">இந்த வயதுக்கு இல்லை</span>'}</div>
+   <p class="small muted">தொட்டால் தெரிவு / நீக்கம். ★ = மாணவர் விரும்பியது.</p>`;
+  $$('[data-sev]', box).forEach(b => b.addEventListener('click', async () => { b.disabled = true; const k = b.dataset.sev; if (mine.has(k)) await unselect(ix, k); else await selectInto(ix, k); drawStudentSel(ix, box); renderChrome(); }));
+  $$('[data-sgm]', box).forEach(b => b.addEventListener('click', async () => { b.disabled = true; await toggleSquad(ix, b.dataset.sgm, g, a.ag); drawStudentSel(ix, box); }));
 }
 function confirmBox(msg, yes) { modal(`<h3>உறுதிப்படுத்தவும்</h3><p>${esc(msg)}</p><div class="row"><button class="btn danger" id="cy" type="button">ஆம்</button><button class="btn line" data-close type="button">இல்லை</button></div>`, (b, close) => $('#cy', b).addEventListener('click', () => { close(); yes(); })); }
 function importCsv() {
@@ -599,19 +795,52 @@ function perfNum(v, kind) {
   const p = v.split(':').map(x => parseFloat(x.replace(',', '.'))); if (p.some(isNaN)) return null;
   return p.reduce((a, x) => a * 60 + x, 0);
 }
+const SEL_GROUPS = [
+  ['track', 'Track – ஓட்டம்', 'run', c => EV[c].k === 'track'],
+  ['jump', 'Jumps – பாய்தல்', 'field', c => ['F1', 'F2', 'F3'].includes(c)],
+  ['throw', 'Throws – எறிதல்', 'field', c => ['F4', 'F5', 'F6'].includes(c)],
+  ['relay', 'Relay – அஞ்சல் ஓட்டம்', 'relay', c => EV[c].k === 'relay'],
+  ['road', 'Road Race – வீதி ஓட்டம்', 'road', c => EV[c].k === 'road']
+];
 function pSelect() {
   const sel = S.sel;
   const evs = eventsFor(sel.ag, sel.g);
-  if (!sel.ev || !evs.includes(evParse(sel.ev).c) || evParse(sel.ev).ag !== sel.ag || evParse(sel.ev).g !== sel.g) sel.ev = evs.length ? evKey(sel.ag, sel.g, evs[0]) : null;
-  app.innerHTML = `<div class="h"><h2>தெரிவு (Selection & Trials)</h2><div class="row"><button class="btn ghost sm" id="pe" type="button">Entry Sheet (A4)</button></div></div>
-  <div class="card"><div class="row">${AGES.map(a => `<button type="button" class="btn sm ${a === sel.ag ? '' : 'line'}" data-ag="${a}">${a}</button>`).join('')}<span style="width:10px"></span>${['B', 'G'].map(g => `<button type="button" class="btn sm ${g === sel.g ? '' : 'line'}" data-g="${g}">${GEN_S[g]}</button>`).join('')}</div>
-  <div class="evgrid" style="margin-top:12px">${evs.map(c => { const k = evKey(sel.ag, sel.g, c); const n = Object.values(S.db.interests).filter(i => (i.events || []).includes(c) && stu(i.index_no) && stu(i.index_no).gender === sel.g && ageOf(stu(i.index_no)).ag === (c === 'RR' ? ageOf(stu(i.index_no)).ag : sel.ag)).length; const f = isFilled(k); return `<button type="button" class="ev ${k === sel.ev ? 'sel' : ''}" data-ev="${k}"><span class="c">${esc(c)} · ${esc(EV[c].en)}</span><span class="nm">${esc(EV[c].ta)}</span><span>${f ? '<span class="tag ok">✓ தெரிவு</span>' : '<span class="tag warn">நிலுவை</span>'} <span class="tag grey">★ ${n}</span></span></button>`; }).join('') || '<div class="empty">இந்தப் பிரிவுக்கு போட்டிகள் இல்லை</div>'}</div></div>
-  <div id="evp"></div>`;
+  if (sel.ev && (!evs.includes(evParse(sel.ev).c) || evParse(sel.ev).ag !== sel.ag || evParse(sel.ev).g !== sel.g)) sel.ev = null;
+  const nInt = c => Object.values(S.db.interests).filter(i => (i.events || []).includes(c) && stu(i.index_no) && stu(i.index_no).gender === sel.g && (c === 'RR' ? ['U16', 'U18', 'U20'].includes(ageOf(stu(i.index_no)).ag) : ageOf(stu(i.index_no)).ag === sel.ag)).length;
+  const card = c => { const k = evKey(sel.ag, sel.g, c); const n = Object.values(S.db.entries).filter(e => e.ev === k).length; const f = isFilled(k); const mx = isRelay(c) ? 6 : slotsFor(c).length;
+    return `<button type="button" class="ev ${k === sel.ev ? 'sel' : ''}" data-ev="${k}"><span class="nm">${esc(EV[c].en)}</span><span>${f ? '<span class="tag ok">✓ ' + n + '/' + mx + '</span>' : '<span class="tag warn">' + n + '/' + mx + '</span>'} <span class="tag grey">★ ${nInt(c)}</span></span></button>`; };
+  const games = gamesFor(sel.g, sel.ag);
+  const gameCard = g => { const sq = Object.values(S.db.squads).filter(q => q.game === g && q.gender === sel.g && q.age === sel.ag); const size = set('squad')[g] || 12; const ni = Object.values(S.db.interests).filter(i => (i.games || []).includes(g) && stu(i.index_no)?.gender === sel.g && ageOf(stu(i.index_no)).ag === sel.ag).length;
+    return `<button type="button" class="ev" data-game="${g}" style="border-left:5px solid ${GAMES[g].c}"><span class="nm" style="display:flex;gap:6px;align-items:center"><span style="color:${GAMES[g].c}">${ico(g)}</span>${esc(GAMES[g].en)}</span><span><span class="tag ${sq.length >= size ? 'ok' : 'warn'}">${sq.length}/${size}</span> <span class="tag grey">★ ${ni}</span></span></button>`; };
+  const total = evs.length, done = evs.filter(c => isFilled(evKey(sel.ag, sel.g, c))).length;
+  app.innerHTML = `<div class="h"><h2>தெரிவு (Selection)</h2><div class="row"><button class="btn ghost sm" id="pe" type="button">Entry Sheet (A4)</button></div></div>
+  <div class="card selhead"><div class="row">${AGES.map(a => `<button type="button" class="btn sm ${a === sel.ag ? '' : 'line'}" data-ag="${a}">${a}</button>`).join('')}<span style="width:6px"></span>${['B', 'G'].map(g => `<button type="button" class="btn sm ${g === sel.g ? '' : 'line'}" data-g="${g}">${GEN_S[g]}</button>`).join('')}</div>
+  <div class="muted small" style="margin-top:8px"><b>${sel.ag} ${GEN_S[sel.g]}</b>: ${done}/${total} போட்டிகளுக்குத் தெரிவு முடிந்தது · ★ = விருப்பப் படிவத்தில் தெரிவித்தோர் · போட்டியைத் தொட்டால் மாணவர் பட்டியல் திறக்கும்</div></div>
+  ${SEL_GROUPS.map(([id, t, ic, fn]) => { const l = evs.filter(fn); return l.length ? `<div class="sec-t">${ico(ic)} ${t} <span class="tag grey">${l.length}</span></div><div class="evgrid">${l.map(card).join('')}</div>${sel.ev && l.includes(evParse(sel.ev).c) ? '<div id="evp"></div>' : ''}` : ''; }).join('')}
+  <div class="sec-t">${ico('trophy')} Team Games – குழு விளையாட்டுகள் <span class="tag grey">${games.length}</span></div>
+  <div class="evgrid">${games.map(gameCard).join('') || `<div class="muted small">${sel.ag} ${GEN_S[sel.g]}-க்கு குழு விளையாட்டுகள் இல்லை</div>`}</div>`;
   $$('[data-ag]', app).forEach(b => b.addEventListener('click', () => { sel.ag = b.dataset.ag; sel.ev = null; render(); }));
   $$('[data-g]', app).forEach(b => b.addEventListener('click', () => { sel.g = b.dataset.g; sel.ev = null; render(); }));
-  $$('[data-ev]', app).forEach(b => b.addEventListener('click', () => { sel.ev = b.dataset.ev; render(); }));
+  $$('[data-ev]', app).forEach(b => b.addEventListener('click', () => { sel.ev = sel.ev === b.dataset.ev ? null : b.dataset.ev; S.sel.q = ''; render(); const p = $('#evp'); if (p) setTimeout(() => p.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50); }));
+  $$('[data-game]', app).forEach(b => b.addEventListener('click', () => { S.team = { game: b.dataset.game, g: sel.g, ag: sel.ag }; go('teams'); }));
   $('#pe').addEventListener('click', () => printDoc('entry', [sel.ag, sel.g]));
-  if (sel.ev) drawEventPanel();
+  if (sel.ev && $('#evp')) drawEventPanel();
+}
+/* select / unselect one student for one event (used by the student window) */
+async function selectInto(ix, k) {
+  const { c } = evParse(k), slots = slotsFor(c);
+  const ents = Object.values(S.db.entries).filter(e => e.ev === k);
+  if (ents.some(e => e.index_no === ix)) return true;
+  if (!isRelay(c) && c !== 'RR' && indivCount(ix) >= set('maxInd')) { toast(`ஏற்கனவே ${set('maxInd')} தனிநபர் போட்டிகளில் உள்ளார்`, 3500); return false; }
+  const used = new Set(ents.map(e => e.slot)); const free = slots.find(sl => !used.has(sl));
+  if (!free) { toast(`${EV[c].en}: ${slots.length} இடங்களும் நிரம்பிவிட்டன`, 3500); return false; }
+  await put('entries', { id: k + '#' + free, ev: k, slot: free, index_no: ix, rec_by: S.role, at: nowIso() }); return true;
+}
+async function unselect(ix, k) { const e = Object.values(S.db.entries).find(x => x.ev === k && x.index_no === ix); if (e) await del('entries', e.id); }
+async function toggleSquad(ix, game, g, ag) {
+  const q = Object.values(S.db.squads).find(x => x.index_no === ix && x.game === game && x.gender === g);
+  if (q) return del('squads', q.id);
+  return put('squads', { id: `${game}|${g}|${ag}#${ix}`, game, gender: g, age: ag, index_no: ix, role: 'P', rec_by: S.role, at: nowIso() });
 }
 function poolFor(k) {
   const { ag, g, c } = evParse(k);
@@ -629,7 +858,7 @@ function drawEventPanel() {
   const ranked = pool.filter(s => best(s.index_no) != null).sort((a, b) => lower ? best(a.index_no) - best(b.index_no) : best(b.index_no) - best(a.index_no));
   const rank = Object.fromEntries(ranked.map((s, i) => [s.index_no, i + 1]));
   const q = S.sel.q.toLowerCase();
-  const list = pool.filter(s => !q || s.name.toLowerCase().includes(q) || s.index_no.includes(q)).sort((a, b) => (rank[a.index_no] || 999) - (rank[b.index_no] || 999) || (interested(b.index_no) - interested(a.index_no)) || a.name.localeCompare(b.name));
+  const list = pool.filter(s => matchStu(s, q)).sort((a, b) => (rank[a.index_no] || 999) - (rank[b.index_no] || 999) || (interested(b.index_no) - interested(a.index_no)) || a.name.localeCompare(b.name));
   const ph = kind === 'field' ? 'மீ' : 'sec / m:ss';
   $('#evp').innerHTML = `<div class="card" style="margin-top:12px">
     <div class="h" style="margin-top:0"><div><h2 style="font-size:22px">${esc(evFull(k))}</h2><div class="muted small">${kind === 'field' ? 'அதிக தூரம் சிறந்தது' : 'குறைந்த நேரம் சிறந்தது'} · Pool ${pool.length} · விருப்பம் ★ ${pool.filter(s => interested(s.index_no)).length}</div></div>
@@ -637,7 +866,7 @@ function drawEventPanel() {
     ${!isRelay(c) ? (() => { const mn = +set('minSel') || 4, mx = slots.length, sel = ents.slice().sort((a, b) => (rank[a.index_no] || 999) - (rank[b.index_no] || 999)); return `<div class="row" style="justify-content:space-between;margin-bottom:6px"><div><b>தெரிவானோர்</b> <span class="tag ${ents.length < mn ? 'warn' : 'ok'}">${ents.length}/${mx}</span> <span class="muted small">குறைந்தது ${mn}, அதிகபட்சம் ${mx}</span></div><button class="btn sm" id="auto" type="button">Trial rank-படி தெரிவு செய் (${mx} வரை)</button></div>
     <div class="chips">${sel.map(e => { const st = stu(e.index_no); return st ? `<span class="chip on" style="min-height:38px">${rank[e.index_no] ? '#' + rank[e.index_no] + ' ' : ''}${esc(st.name)} <span class="muted small">${esc(st.cls)}</span></span>` : ''; }).join('') || '<span class="muted">இன்னும் யாரும் இல்லை</span>'}</div>
     <p class="small muted">விருப்பப் படிவம் அனுப்பாதவர்களையும் தெரிவு செய்யலாம். ★ = படிவத்தில் இந்தப் போட்டியை விரும்பியவர்.</p>`; })() : `<div class="slots">${slots.map(sl => { const s = stu(bySlot[sl]); return `<div class="slot ${s ? 'f' : ''}"><div class="k">${SLOT_TA[sl]}</div><div>${s ? esc(s.name) + ` <span class="muted small">${esc(s.cls)}</span>` : '<span class="muted">—</span>'}</div></div>`; }).join('')}</div>`}
-    <div class="row" style="margin:12px 0 4px"><input id="pq" placeholder="தேடு: பெயர் / Index" value="${esc(S.sel.q)}" style="max-width:320px"><span class="muted small">Trial: ${ph} · ${isRelay(c) ? 'Slot-ஐத் தொட்டுத் தெரிவு செய்யவும்' : '"தெரிவு" பொத்தானைத் தொடவும்'}</span></div>
+    <div class="row" style="margin:12px 0 4px"><input id="pq" placeholder="${SEARCH_PH}" value="${esc(S.sel.q)}" style="max-width:340px" enterkeyhint="done"><span class="muted small">சுட்டெண்ணை இட்டு Enter = நேரடியாகத் தெரிவு · Trial: ${ph} · ${isRelay(c) ? 'Slot-ஐத் தொட்டுத் தெரிவு செய்யவும்' : '"தெரிவு" பொத்தானைத் தொடவும்'}</span></div>
     <div class="list pool">${list.slice(0, 150).map(s => { const t = tr(s.index_no) || {}; const cnt = indivCount(s.index_no); return `<div class="it" data-ix="${esc(s.index_no)}">
       <div style="flex:1;min-width:150px"><div class="nm">${rank[s.index_no] ? `<span class="tag bad">#${rank[s.index_no]}</span> ` : ''}${esc(s.name)} ${interested(s.index_no) ? '<span class="star">★</span>' : ''}</div><div class="muted small">${esc(s.cls)} · ${esc(s.index_no)} · ${s.dob ? 'DOB ' + dobShow(s.dob) + (s.dob_ok ? ' ✓' : '') : 'DOB இல்லை'}${!isRelay(c) && c !== 'RR' ? ` · தனிநபர் ${cnt}/${set('maxInd')}` : ''}</div></div>
       <div class="tri">${['t1', 't2', 't3'].map(f => `<input data-f="${f}" value="${esc(t[f] || '')}" placeholder="${f.toUpperCase()}" aria-label="Trial ${f}">`).join('')}</div>
@@ -645,6 +874,16 @@ function drawEventPanel() {
       <div class="row" style="gap:4px">${isRelay(c) ? slots.map(sl => `<button type="button" class="sbtn ${bySlot[sl] === s.index_no ? 'on' : ''}" data-slot="${sl}">${sl}</button>`).join('') : `<button type="button" class="sbtn ${ents.some(e => e.index_no === s.index_no) ? 'on' : ''}" data-tog style="min-width:96px">${ents.some(e => e.index_no === s.index_no) ? '✓ தெரிவு' : '+ தெரிவு'}</button>`}</div></div>`; }).join('') || '<div class="empty">இந்தப் பிரிவில் மாணவர்கள் இல்லை</div>'}</div>
     ${list.length > 150 ? '<div class="muted small">முதல் 150 காட்டப்படுகிறது; தேடலைப் பயன்படுத்தவும்.</div>' : ''}</div>`;
   $('#pq').addEventListener('input', e => { S.sel.q = e.target.value; const pos = e.target.selectionStart; drawEventPanel(); const n = $('#pq'); n.focus(); n.setSelectionRange(pos, pos); });
+  $('#pq').addEventListener('keydown', async e => {
+    if (e.key !== 'Enter') return; e.preventDefault();
+    const v = e.target.value.trim(); const hit = /^\d{3,6}$/.test(v) ? stu(v) : (list.length === 1 ? list[0] : null);
+    if (!hit) return toast(/^\d+$/.test(v) ? 'இந்தச் சுட்டெண் பட்டியலில் இல்லை' : 'ஒருவரை மட்டும் காட்டும் வரை தேடவும்');
+    if (!pool.includes(hit)) return toast(`${hit.name}: இந்தப் போட்டியின் வயது / பால் பிரிவில் இல்லை (${ageOf(hit).ag} ${GEN_S[hit.gender]})`, 4000);
+    if (isRelay(c)) { S.sel.q = hit.index_no; drawEventPanel(); return toast('Relay: runner இடத்தைத் தொட்டுத் தெரிவு செய்யவும்'); }
+    if (ents.some(x => x.index_no === hit.index_no)) return toast(`${hit.name} ஏற்கனவே தெரிவாகியுள்ளார்`);
+    if (await selectInto(hit.index_no, k)) toast(`✓ ${hit.name} தெரிவு செய்யப்பட்டார்`);
+    S.sel.q = ''; drawEventPanel(); renderChrome(); const n = $('#pq'); n && n.focus();
+  });
   $('#pt').addEventListener('click', () => printDoc('trial', [k]));
   $('#auto')?.addEventListener('click', async () => {
     if (!ranked.length) return toast('முதலில் trial பெறுபேறுகளை இடவும்');
@@ -695,31 +934,41 @@ function drawEventPanel() {
 function pTeams() {
   const T = S.team; const avail = gamesFor(T.g);
   if (!avail.includes(T.game)) T.game = avail[0];
+  const ages = gameAgesOf(T.game, T.g); if (!ages.includes(T.ag)) T.ag = ages[0];
   const G = GAMES[T.game], size = set('squad')[T.game] || 12;
   const key = `${T.game}|${T.g}|${T.ag}`;
   const sq = Object.values(S.db.squads).filter(q => q.game === T.game && q.gender === T.g && q.age === T.ag);
   const inSq = new Set(sq.map(q => q.index_no));
-  const pool = Object.values(S.db.students).filter(s => s.gender === T.g && (T.ag === 'OPEN' || ageOf(s).ag === T.ag) && !inSq.has(s.index_no));
+  const pool = Object.values(S.db.students).filter(s => s.gender === T.g && ageOf(s).ag === T.ag && !inSq.has(s.index_no));
   const intd = s => (S.db.interests[s.index_no]?.games || []).includes(T.game);
   pool.sort((a, b) => intd(b) - intd(a) || b.grade - a.grade || a.name.localeCompare(b.name));
   app.innerHTML = `<div class="h"><h2>Team Games</h2><div class="row"><button class="btn ghost sm" id="ps" type="button">Squad Sheet (A4)</button>${can('contacts') ? '<button class="btn ghost sm" id="sv" type="button">Squad Contacts (.vcf)</button><button class="btn ghost sm" id="iv" type="button">★ விருப்பமுள்ளோர் (.vcf)</button>' : ''}</div></div>
-  <div class="card"><div class="row">${['B', 'G'].map(g => `<button type="button" class="btn sm ${g === T.g ? '' : 'line'}" data-g="${g}">${GEN_S[g]}</button>`).join('')}<select id="tag" style="max-width:160px"><option value="OPEN">Open (எல்லா வயதும்)</option>${AGES.map(a => `<option ${T.ag === a ? 'selected' : ''}>${a}</option>`).join('')}</select></div>
+  <div class="card"><div class="row">${['B', 'G'].map(g => `<button type="button" class="btn sm ${g === T.g ? '' : 'line'}" data-g="${g}">${GEN_S[g]}</button>`).join('')}${ages.map(a => `<button type="button" class="btn sm ${a === T.ag ? '' : 'line'}" data-tg="${a}">${a}</button>`).join('')}</div>
   <div class="chips" style="margin-top:12px">${avail.map(k => `<button type="button" class="chip ${k === T.game ? 'on' : ''}" data-game="${k}" style="color:${GAMES[k].c}">${ico(k)}<span style="color:var(--ink)">${GAMES[k].ta}</span></button>`).join('')}</div></div>
   <div class="grid g2" style="margin-top:12px">
-   <section class="card"><div class="sec-t" style="margin-top:0;color:${G.c}">${ico(T.game)} <span style="color:var(--ink)">${G.en} · ${GEN_S[T.g]}</span> <span class="tag ${sq.length > size ? 'bad' : sq.length === size ? 'ok' : 'warn'}">${sq.length}/${size}</span></div>
+   <section class="card"><div class="sec-t" style="margin-top:0;color:${G.c}">${ico(T.game)} <span style="color:var(--ink)">${G.en} · ${T.ag} ${GEN_S[T.g]}</span> <span class="tag ${sq.length > size ? 'bad' : sq.length === size ? 'ok' : 'warn'}">${sq.length}/${size}</span></div>
      <div class="list">${sq.sort((a, b) => ({ C: 0, VC: 1, P: 2, R: 3 }[a.role] - { C: 0, VC: 1, P: 2, R: 3 }[b.role])).map(q => { const s = stu(q.index_no); return s ? `<div class="it" data-id="${esc(q.id)}"><div style="flex:1"><div class="nm">${esc(s.name)}</div><div class="muted small">${esc(s.cls)} · ${esc(s.index_no)}</div></div><select data-role style="max-width:150px"><option value="P" ${q.role === 'P' ? 'selected' : ''}>Player</option><option value="C" ${q.role === 'C' ? 'selected' : ''}>Captain</option><option value="VC" ${q.role === 'VC' ? 'selected' : ''}>Vice Captain</option><option value="R" ${q.role === 'R' ? 'selected' : ''}>Reserve</option></select><button type="button" class="btn danger sm" data-rm>✕</button></div>` : ''; }).join('') || '<div class="empty">இன்னும் யாரும் இல்லை → வலது பக்கத்திலிருந்து சேர்க்கவும்</div>'}</div></section>
-   <section class="card"><div class="sec-t" style="margin-top:0">சேர்க்க (★ = விருப்பம்)</div><input id="tq" placeholder="தேடு"><div class="list" id="tp" style="max-height:60vh;overflow:auto"></div></section>
+   <section class="card"><div class="sec-t" style="margin-top:0">சேர்க்க (★ = விருப்பம்)</div><input id="tq" placeholder="${SEARCH_PH}" enterkeyhint="done"><div class="muted small" style="margin:4px 0">சுட்டெண்ணை இட்டு Enter = நேரடியாகச் சேர்</div><div class="list" id="tp" style="max-height:60vh;overflow:auto"></div></section>
   </div>`;
-  const drawPool = () => { const q = $('#tq').value.toLowerCase(); $('#tp').innerHTML = pool.filter(s => !q || s.name.toLowerCase().includes(q) || s.index_no.includes(q)).slice(0, 120).map(s => `<div class="it"><div style="flex:1"><div class="nm">${esc(s.name)} ${intd(s) ? '<span class="star">★</span>' : ''}</div><div class="muted small">${esc(s.cls)} · ${esc(ageOf(s).ag)}</div></div><button type="button" class="btn sm" data-add="${esc(s.index_no)}">+ சேர்</button></div>`).join('') || '<div class="empty">யாரும் இல்லை</div>'; };
+  const drawPool = () => { const q = $('#tq').value; $('#tp').innerHTML = pool.filter(s => matchStu(s, q)).slice(0, 120).map(s => `<div class="it"><div style="flex:1"><div class="nm">${esc(s.name)} ${intd(s) ? '<span class="star">★</span>' : ''}</div><div class="muted small">${esc(s.cls)} · ${esc(ageOf(s).ag)}</div></div><button type="button" class="btn sm" data-add="${esc(s.index_no)}">+ சேர்</button></div>`).join('') || '<div class="empty">யாரும் இல்லை</div>'; };
   $('#tq').addEventListener('input', drawPool); drawPool();
+  $('#tq').addEventListener('keydown', async e => {
+    if (e.key !== 'Enter') return; e.preventDefault();
+    const v = e.target.value.trim(); const l = pool.filter(s => matchStu(s, v)); const hit = /^\d{3,6}$/.test(v) ? stu(v) : (l.length === 1 ? l[0] : null);
+    if (!hit) return toast('ஒருவரை மட்டும் காட்டும் வரை தேடவும்');
+    if (inSq.has(hit.index_no)) return toast(`${hit.name} ஏற்கனவே squad-இல் உள்ளார்`);
+    if (hit.gender !== T.g || ageOf(hit).ag !== T.ag) return toast(`${hit.name}: ${ageOf(hit).ag} ${GEN_S[hit.gender]} – இந்த squad-க்குப் பொருந்தாது`, 4000);
+    await put('squads', { id: key + '#' + hit.index_no, game: T.game, gender: T.g, age: T.ag, index_no: hit.index_no, role: 'P', rec_by: S.role, at: nowIso() });
+    toast(`✓ ${hit.name} சேர்க்கப்பட்டார்`); render(); setTimeout(() => $('#tq')?.focus(), 50);
+  });
   $$('[data-g]', app).forEach(b => b.addEventListener('click', () => { T.g = b.dataset.g; render(); }));
   $$('[data-game]', app).forEach(b => b.addEventListener('click', () => { T.game = b.dataset.game; render(); }));
-  $('#tag').addEventListener('change', e => { T.ag = e.target.value; render(); });
+  $$('[data-tg]', app).forEach(b => b.addEventListener('click', () => { T.ag = b.dataset.tg; render(); }));
   $('#tp').addEventListener('click', async e => { const b = e.target.closest('[data-add]'); if (!b) return; if (sq.length >= size) toast(`குறிப்பு: squad அளவு ${size} தாண்டுகிறது`); await put('squads', { id: key + '#' + b.dataset.add, game: T.game, gender: T.g, age: T.ag, index_no: b.dataset.add, role: 'P', rec_by: S.role, at: nowIso() }); render(); });
   $$('[data-id]', app).forEach(r => { const q = S.db.squads[r.dataset.id]; $('[data-role]', r).addEventListener('change', async e => { await put('squads', { ...q, role: e.target.value }); }); $('[data-rm]', r).addEventListener('click', async () => { await del('squads', q.id); render(); }); });
   $('#ps').addEventListener('click', () => printDoc('squad', [T.game, T.g, T.ag]));
-  $('#sv')?.addEventListener('click', () => vcf(sq.map(q => stu(q.index_no)).filter(Boolean), `${G.en} ${GEN_S[T.g]} squad`));
-  $('#iv')?.addEventListener('click', () => vcf(Object.values(S.db.students).filter(s => s.gender === T.g && intd(s)), `${G.en} ${GEN_S[T.g]} interested`));
+  $('#sv')?.addEventListener('click', () => vcf(sq.map(q => stu(q.index_no)).filter(Boolean), `${G.en} ${T.ag} ${GEN_S[T.g]} squad`));
+  $('#iv')?.addEventListener('click', () => vcf(Object.values(S.db.students).filter(s => s.gender === T.g && ageOf(s).ag === T.ag && intd(s)), `${G.en} ${T.ag} ${GEN_S[T.g]} interested`));
 }
 
 /* ---------- staff: march past ---------- */
@@ -775,7 +1024,7 @@ function pResults() {
 function recPanel() {
   const R = S.res, src = can('official') ? 'official' : 'leader';
   const isGame = R.ag === 'GAMES';
-  const opts = isGame ? Object.keys(GAMES).flatMap(k => ['B', 'G'].filter(g => (set('gameGen')[k] || 'BG').includes(g)).map(g => `G|${g}|OPEN|${k}`)) : eventsFor(R.ag, R.g).map(c => evKey(R.ag, R.g, c));
+  const opts = isGame ? Object.keys(GAMES).flatMap(k => ['B', 'G'].flatMap(g => gameAgesOf(k, g).map(a => `G|${g}|${a}|${k}`))) : eventsFor(R.ag, R.g).map(c => evKey(R.ag, R.g, c));
   if (!opts.includes(R.ev)) R.ev = opts[0] || '';
   const ents = isGame ? [] : Object.values(S.db.entries).filter(e => e.ev === R.ev).map(e => stu(e.index_no)).filter(Boolean);
   const mine = p => S.db.results[`${R.ev}#${src}#${p}`];
@@ -813,16 +1062,17 @@ function pNews() {
   const l = Object.values(S.db.news).sort((a, b) => (b.pinned - a.pinned) || String(b.at).localeCompare(String(a.at)));
   const ed = can('news');
   app.innerHTML = `<div class="h"><h2>News & Updates</h2>${ed ? '<button class="btn sm" id="nn" type="button">+ புதிய செய்தி</button>' : ''}</div>
-  <div class="card news">${l.map(n => `<div class="n">${n.pinned ? '<div class="pin">📌 முக்கியம்</div>' : ''}<b>${esc(n.title)}</b><div class="muted small">${fmtDate(n.at)}</div><div style="white-space:pre-wrap">${esc(n.body)}</div>${ed ? `<div class="row" style="margin-top:6px"><button type="button" class="btn line sm" data-e="${esc(n.id)}">திருத்து</button><button type="button" class="btn danger sm" data-x="${esc(n.id)}">நீக்கு</button></div>` : ''}</div>`).join('') || '<div class="empty">செய்திகள் இல்லை</div>'}</div>`;
+  <div class="card news">${l.map(n => `<div class="n">${n.pinned ? '<div class="pin">📌 முக்கியம்</div>' : ''}<b>${esc(n.title)}</b><div class="muted small">${fmtDate(n.at)}</div><div style="white-space:pre-wrap">${esc(n.body)}</div><div class="row" style="margin-top:6px"><a class="btn sm ghost" href="${esc(waHref(newsText(n)))}" target="_blank" rel="noopener">WhatsApp share</a><button type="button" class="btn line sm" data-ncp="${esc(n.id)}">Copy</button></div>${ed ? `<div class="row" style="margin-top:6px"><button type="button" class="btn line sm" data-e="${esc(n.id)}">திருத்து</button><button type="button" class="btn danger sm" data-x="${esc(n.id)}">நீக்கு</button></div>` : ''}</div>`).join('') || '<div class="empty">செய்திகள் இல்லை</div>'}</div>`;
   const edit = n => modal(`<h3>${n ? 'திருத்து' : 'புதிய செய்தி'}</h3><label class="f">தலைப்பு</label><input id="nt" value="${esc(n?.title || '')}"><label class="f">விபரம்</label><textarea id="nb" style="min-height:150px">${esc(n?.body || '')}</textarea><label class="row small" style="margin-top:8px"><input type="checkbox" id="np" style="width:22px;min-height:22px" ${n?.pinned ? 'checked' : ''}> மேலே pin செய் (முக்கியம்)</label><div class="row" style="margin-top:12px"><button class="btn" id="ns" type="button">வெளியிடு</button><button class="btn line" data-close type="button">மூடு</button></div>`, (b, close) => $('#ns', b).addEventListener('click', async () => { const t = $('#nt', b).value.trim(); if (!t) return toast('தலைப்பு தேவை'); await put('news', { id: n?.id || ('n' + Date.now()), title: t, body: $('#nb', b).value.trim(), pinned: $('#np', b).checked, at: n?.at || nowIso() }); close(); render(); }));
   $('#nn')?.addEventListener('click', () => edit(null));
+  $$('[data-ncp]', app).forEach(b => b.addEventListener('click', () => copyText(newsText(S.db.news[b.dataset.ncp]))));
   $$('[data-e]', app).forEach(b => b.addEventListener('click', () => edit(S.db.news[b.dataset.e])));
   $$('[data-x]', app).forEach(b => b.addEventListener('click', () => confirmBox('இந்தச் செய்தியை நீக்கவா?', async () => { await del('news', b.dataset.x); render(); })));
 }
 
 /* ---------- admin: settings ---------- */
 function pConfig() {
-  const p = set('points'), sq = set('squad'), gg = set('gameGen'), mtx = matrix(), meet = set('meet');
+  const p = set('points'), sq = set('squad'), gA = set('gameAges') || DEF.gameAges, mtx = matrix(), meet = set('meet');
   app.innerHTML = `<div class="h"><h2>Settings (Admin)</h2></div>
   <div class="grid g2">
    <section class="card"><div class="sec-t" style="margin-top:0">போட்டி விபரம்</div>
@@ -834,8 +1084,8 @@ function pConfig() {
     <label class="row small" style="margin-top:10px"><input type="checkbox" id="rrg" style="width:22px;min-height:22px" ${set('rrGirls') ? 'checked' : ''}> Road Race-இல் Girls-உம் (U16–U20)</label>
     <div class="row" style="margin-top:12px"><button class="btn" id="sv1" type="button">Save</button></div>
    </section>
-   <section class="card"><div class="sec-t" style="margin-top:0">Team Games: squad அளவு & பால்</div>
-    <table>${Object.entries(GAMES).map(([k, g]) => `<tr><td style="color:${g.c}">${ico(k)}</td><td>${g.ta}</td><td><input type="number" data-sq="${k}" value="${sq[k] || 12}" style="width:70px"></td><td><select data-gg="${k}" style="width:130px"><option value="B" ${gg[k] === 'B' ? 'selected' : ''}>Boys</option><option value="G" ${gg[k] === 'G' ? 'selected' : ''}>Girls</option><option value="BG" ${gg[k] === 'BG' ? 'selected' : ''}>இருவரும்</option></select></td></tr>`).join('')}</table>
+   <section class="card" id="gas"><div class="sec-t" style="margin-top:0">Team Games: squad அளவு & வயதுப் பிரிவுகள்</div>
+    ${Object.entries(GAMES).map(([k, g]) => `<div style="margin:10px 0;padding-bottom:8px;border-bottom:1px solid var(--line)"><div class="row"><span style="color:${g.c}">${ico(k)}</span><b style="flex:1">${g.en}</b><label class="small">Squad <input type="number" data-sq="${k}" value="${sq[k] || 12}" style="width:70px;display:inline-block"></label></div>${['B', 'G'].map(gg => `<div class="row small" style="margin-top:4px"><span style="width:44px">${GEN_S[gg]}</span>${AGES.map(a => `<button type="button" class="chip ${(gA[k]?.[gg] || []).includes(a) ? 'on' : ''}" data-ga="${k}|${gg}|${a}" style="min-height:32px;padding:2px 8px;font-size:12.5px">${a}</button>`).join('')}</div>`).join('')}</div>`).join('')}
     <div class="row" style="margin-top:12px"><button class="btn" id="sv2" type="button">Save</button></div>
    </section>
   </div>
@@ -853,7 +1103,8 @@ function pConfig() {
     await putSetting('points', np); await putSetting('maxInd', +$('#mx').value || 3); await putSetting('minSel', +$('#mns').value || 4); await putSetting('maxSel', Math.min(10, +$('#mxs2').value || 8)); await putSetting('rrGirls', $('#rrg').checked);
     await putSetting('meet', { ...meet, date: $('#md').value.trim(), venue: $('#mv').value.trim() }); toast('Save ✓');
   });
-  $('#sv2').addEventListener('click', async () => { const s2 = {}, g2 = {}; $$('[data-sq]').forEach(i => s2[i.dataset.sq] = +i.value || 0); $$('[data-gg]').forEach(i => g2[i.dataset.gg] = i.value); await putSetting('squad', s2); await putSetting('gameGen', g2); toast('Save ✓'); });
+  $('#gas').addEventListener('click', e => { const c = e.target.closest('[data-ga]'); if (c) c.classList.toggle('on'); });
+  $('#sv2').addEventListener('click', async () => { const s2 = {}, g2 = {}; $$('[data-sq]').forEach(i => s2[i.dataset.sq] = +i.value || 0); Object.keys(GAMES).forEach(k => g2[k] = { B: [], G: [] }); $$('[data-ga].on').forEach(c => { const [k, gg, a] = c.dataset.ga.split('|'); g2[k][gg].push(a); }); await putSetting('squad', s2); await putSetting('gameAges', g2); toast('Save ✓'); });
   $('#mxs').addEventListener('click', e => { const c = e.target.closest('[data-mx]'); if (c) c.classList.toggle('on'); });
   $('#sv3').addEventListener('click', async () => { const m = {}; AGES.forEach(ag => ['B', 'G'].forEach(g => m[ag + '|' + g] = [])); $$('[data-mx].on').forEach(c => m[c.dataset.mx].push(c.dataset.c)); await putSetting('matrix', m); toast('அட்டவணை Save ✓'); });
   $('#rs3').addEventListener('click', () => confirmBox('Document-இல் உள்ள அட்டவணைக்கு மீட்டமைக்கவா?', async () => { await putSetting('matrix', DEF_MATRIX); render(); }));

@@ -252,6 +252,7 @@ th{font-size:12.5px;color:var(--muted);font-weight:700}
     <symbol id="i-trophy" viewBox="0 0 32 32"><path d="M9 4h14v7a7 7 0 01-14 0zM9 7H4a5 5 0 005 6M23 7h5a5 5 0 01-5 6M16 18v5M10 28h12M12 23h8v5h-8z" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linejoin="round"/></symbol>
     <symbol id="i-form" viewBox="0 0 32 32"><rect x="6" y="3" width="20" height="26" rx="3" fill="none" stroke="currentColor" stroke-width="2.3"/><path d="M11 11h10M11 16h10M11 21h6" stroke="currentColor" stroke-width="2.3" stroke-linecap="round"/></symbol>
     <symbol id="i-book" viewBox="0 0 32 32"><path d="M4 6c5-2 9-2 12 1 3-3 7-3 12-1v20c-5-2-9-2-12 1-3-3-7-3-12-1z" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linejoin="round"/><path d="M16 7v20" stroke="currentColor" stroke-width="2"/></symbol>
+    <symbol id="i-cal" viewBox="0 0 32 32"><rect x="4" y="6" width="24" height="22" rx="3" fill="none" stroke="currentColor" stroke-width="2.3"/><path d="M4 12h24M10 3v6M22 3v6" stroke="currentColor" stroke-width="2.3" stroke-linecap="round"/><path d="M9 17h4v4H9z" fill="currentColor"/></symbol>
     <symbol id="i-news" viewBox="0 0 32 32"><path d="M4 13v6l4 1 2 7h4l-2-6 14 5V6L8 12z" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linejoin="round"/></symbol>
     <symbol id="i-home" viewBox="0 0 32 32"><path d="M4 15L16 5l12 10M8 13v14h16V13" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"/></symbol>
     <symbol id="i-users" viewBox="0 0 32 32"><circle cx="12" cy="11" r="5" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M3 27c1-5 5-8 9-8s8 3 9 8M21 6a5 5 0 010 10M24 19c3 1 5 4 5 8" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></symbol>
@@ -276,6 +277,17 @@ a.btn,.modal a.btn{text-decoration:none!important}
   .h{margin:2px 0 10px}
   .h .row .btn.sm{min-height:34px;padding:5px 10px;font-size:13px}
 }
+
+.sch{display:flex;gap:12px;padding:10px 0;border-top:1px solid var(--line)}.sch:first-of-type{border-top:0}.sch.past{opacity:.55}
+.sch .dt{flex:0 0 58px;height:62px;border-radius:12px;background:linear-gradient(160deg,var(--ruby),#5a0a19);color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1}
+.sch .dt b{font:700 24px Oswald,sans-serif}.sch .dt span{font-size:12px;text-transform:uppercase;letter-spacing:.06em;opacity:.85}
+.formhero{display:flex;gap:14px;align-items:center;padding:18px;border-radius:18px;background:linear-gradient(135deg,#5a0a19,#22030a);color:#fff;max-width:640px;margin:0 auto}
+.formhero img{width:64px;height:64px;object-fit:contain}.formhero h1{margin:0;font:700 28px Oswald,sans-serif;letter-spacing:.02em}
+.fstep{display:flex;align-items:center;gap:12px;padding:14px;border:1.5px solid var(--line);border-radius:14px;background:#fff;color:inherit;text-decoration:none}
+.fstep .num{flex:0 0 36px;height:36px;border-radius:50%;background:var(--ruby);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700}
+.fstep.done{border-color:#2e7d4f55}.fstep.done .num{background:#2e7d4f}.fstep .ico,.fstep svg{width:22px;height:22px;color:var(--ruby)}
+.formlink .lk{font:600 15px/1.3 monospace;word-break:break-all;background:#fff3f5;border:1px dashed var(--ruby);border-radius:10px;padding:8px 10px;margin-top:4px}
+body.formsmode #loginBtn,body.formsmode #staffNav,body.formsmode #botNav,body.formsmode .install{display:none!important}
 </style>
 <script src="config.js"></script>
 <script src="demo-roster.js" onerror="window.DEMO_ROSTER=window.DEMO_ROSTER||[]"></script>
