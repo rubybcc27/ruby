@@ -1,0 +1,16 @@
+{
+  "name": "Ruby House – Sports Meet 2027",
+  "short_name": "Ruby House",
+  "description": "Ruby House app – Baduriya Central College, Mawanella",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#22030a",
+  "theme_color": "#22030a",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

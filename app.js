@@ -310,7 +310,7 @@ function render() {
 function pHome() {
   const news = (S.board?.news || Object.values(S.db.news)).slice().sort((a, b) => (b.pinned - a.pinned) || String(b.at).localeCompare(String(a.at)));
   const t = totals();
-  app.innerHTML = `
+  app.innerHTML = installBanner() + `
   <section class="hero">
     <div>
       <h1>Ruby House<span>ரூபி இல்லம் · ஒற்றுமையே எமது பலம்!</span></h1>
@@ -334,6 +334,7 @@ function pHome() {
     </section>
   </div>`;
   $('#ixf').addEventListener('submit', async e => { e.preventDefault(); await openMe($('#ix').value); });
+  bindInstall();
 }
 async function openMe(ix, next = 'me') {
   ix = String(ix || '').trim();
@@ -934,9 +935,31 @@ $('#loginBtn').addEventListener('click', async () => {
   });
 });
 
+/* ================= INSTALL AS APP ================= */
+let installPrompt = null;
+const isStandalone = () => (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;
+const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installPrompt = e; if (route() === 'home') render(); });
+window.addEventListener('appinstalled', () => { installPrompt = null; toast('Ruby House app install ஆனது ✓', 3500); if (route() === 'home') render(); });
+if ('serviceWorker' in navigator && location.protocol === 'https:' && !IN_FRAME) { window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => { })); }
+function installBanner() {
+  if (IN_FRAME || isStandalone()) return '';
+  try { if (localStorage.getItem('ruby_install_x') === today()) return ''; } catch (e) { }
+  return `<div class="install" id="instBar"><img src="${$('.top img').getAttribute('src')}" alt="" style="background:#fff;padding:4px"><div style="flex:1"><b>Ruby House App</b><span class="small">Phone-இல் install செய்யுங்கள்; ஒரு தொடுகையில் திறக்கலாம்</span></div><button type="button" class="btn sm" id="instBtn">Install</button><button type="button" class="x" id="instX" aria-label="மூடு">×</button></div>`;
+}
+function bindInstall() {
+  $('#instBtn')?.addEventListener('click', async () => {
+    if (installPrompt) { installPrompt.prompt(); const r = await installPrompt.userChoice.catch(() => null); installPrompt = null; if (r && r.outcome === 'accepted') toast('Install ஆகிறது…'); return; }
+    modal(isIOS
+      ? `<h3>iPhone / iPad-இல் install செய்ய</h3><ol><li>இந்தப் பக்கத்தை <b>Safari</b>-இல் திறக்கவும்.</li><li>கீழே உள்ள <b>Share</b> பொத்தானை (□↑) அழுத்தவும்.</li><li><b>Add to Home Screen</b> → <b>Add</b>.</li></ol><p class="muted small">Home screen-இல் Ruby House logo தோன்றும்.</p><button class="btn" data-close type="button">சரி</button>`
+      : `<h3>Phone-இல் install செய்ய</h3><ol><li>இந்தப் பக்கத்தை <b>Chrome</b>-இல் திறக்கவும்.</li><li>மேலே வலது பக்கம் <b>⋮</b> (மூன்று புள்ளி) அழுத்தவும்.</li><li><b>Install app</b> அல்லது <b>Add to Home screen</b> → <b>Install</b>.</li></ol><p class="muted small">Home screen-இல் Ruby House logo தோன்றும்; app போலவே திறக்கும்.</p><button class="btn" data-close type="button">சரி</button>`);
+  });
+  $('#instX')?.addEventListener('click', () => { try { localStorage.setItem('ruby_install_x', today()); } catch (e) { } $('#instBar')?.remove(); });
+}
+
 /* ================= SPORTS BACKGROUND + INTRO ================= */
 const FX_ICONS = ['G2', 'G1', 'run', 'G8', 'G6', 'relay', 'G4', 'trophy', 'G3', 'field', 'G5', 'medal', 'G7', 'road', 'stop', 'flag'];
-const FX_POS = [[6, 14], [88, 10], [22, 30], [76, 27], [9, 56], [91, 50], [28, 78], [68, 84], [47, 7], [52, 93], [4, 88], [93, 86], [38, 46], [62, 62], [18, 3], [82, 68]];
+const FX_POS = [[6, 14], [88, 10], [22, 30], [76, 27], [9, 56], [91, 50], [28, 78], [68, 84], [47, 7], [52, 93], [4, 88], [93, 86], [7, 36], [93, 33], [18, 3], [84, 72]];
 function setupFx() {
   const fx = $('#bgfx'); const logo = $('.top img').getAttribute('src');
   fx.innerHTML = `<img class="wm" src="${logo}" alt="" style="right:-9vw;bottom:-5vh;width:min(62vw,540px);transform:rotate(-12deg)"><img class="wm" src="${logo}" alt="" style="left:-7vw;top:20vh;width:min(36vw,270px);transform:rotate(10deg)">` +
@@ -952,10 +975,10 @@ function setupFx() {
   els.forEach((el, i) => { const x = FX_POS[i][0] / 100 * W, y = FX_POS[i][1] / 100 * H; const ox = W / 2 + (x < W / 2 ? -1 : 1) * Math.min(W * 0.2, 150), oy = H * 0.42; el.style.transition = 'none'; el.style.transform = `translate(${ox - x}px,${oy - y}px) scale(.2)`; el.style.opacity = '0'; });
   void fx.offsetWidth;
   const timers = [];
-  els.forEach((el, i) => timers.push(setTimeout(() => { el.style.transition = ''; el.style.transform = ''; el.style.opacity = ''; }, 450 + i * 35)));
+  els.forEach((el, i) => timers.push(setTimeout(() => { el.classList.add('fly'); el.style.transition = ''; el.style.transform = ''; el.style.opacity = ''; }, 1300 + i * 70)));
   let done = false;
-  const finish = () => { if (done) return; done = true; timers.forEach(clearTimeout); els.forEach(el => { el.style.transition = ''; el.style.transform = ''; el.style.opacity = ''; }); splash.classList.add('out'); document.body.classList.remove('intro'); setTimeout(() => splash.classList.add('gone'), 650); };
-  timers.push(setTimeout(finish, 2700));
+  const finish = () => { if (done) return; done = true; timers.forEach(clearTimeout); els.forEach(el => { el.style.transition = ''; el.style.transform = ''; el.style.opacity = ''; }); splash.classList.add('out'); document.body.classList.remove('intro'); setTimeout(() => { splash.classList.add('gone'); els.forEach(el => el.classList.remove('fly')); }, 1050); };
+  timers.push(setTimeout(finish, 5400));
   $('#spSkip').addEventListener('click', finish);
 }
 setupFx();
