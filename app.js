@@ -157,10 +157,11 @@ function athletes() {
 /* ---------------- storage: demo ---------------- */
 const DKEY = 'ruby_house_2027_v1';
 function demoSeed() {
-  const db = { students: {}, priv: {}, interests: {}, trials: {}, entries: {}, squads: {}, results: {}, news: {}, schedule: {}, settings: {}, log: [] };
+  const db = { students: {}, priv: {}, interests: {}, trials: {}, entries: {}, squads: {}, results: {}, news: {}, schedule: {}, sponsors: {}, settings: {}, log: [] };
   (window.DEMO_ROSTER || []).forEach(r => { db.students[r.index_no] = { index_no: r.index_no, name: r.name, cls: r.cls, grade: r.grade, gender: r.gender, dob: r.dob || null, comp_no: '' }; });
   const id = 'n1';
   db.news[id] = { id, title: 'Ruby House app தொடங்கியது!', body: 'உங்கள் சுட்டெண்ணை இட்டு, விருப்பப் படிவத்தை நிரப்புங்கள். தெரிவுப் போட்டி நேரங்கள் இங்கே அறிவிக்கப்படும்.', at: nowIso(), pinned: true };
+  db.sponsors = demoSponsors();
   return db;
 }
 function demoLoad() {
@@ -169,7 +170,7 @@ function demoLoad() {
     if (d && d.students) {
       const byEv = {}; Object.values(d.entries || {}).forEach(e => { const c = evParse(e.ev).c; if (EV[c] && !isRelay(c) && !/^S\d+$/.test(e.slot)) (byEv[e.ev] = byEv[e.ev] || []).push(e); });
       Object.entries(byEv).forEach(([k, l]) => { l.forEach(e => delete d.entries[e.id]); let n = Object.values(d.entries).filter(e => e.ev === k).length; l.forEach(e => { n++; const id = k + '#S' + n; d.entries[id] = { ...e, id, slot: 'S' + n }; }); });
-      d.schedule = d.schedule || {};
+      d.schedule = d.schedule || {}; if (!d.sponsors) d.sponsors = demoSponsors();
       Object.values(d.squads || {}).forEach(q => { if (q.age === 'OPEN') { const st = d.students[q.index_no]; const ag = st ? ageOf(st).ag : 'U14'; delete d.squads[q.id]; const id = `${q.game}|${q.gender}|${ag}#${q.index_no}`; d.squads[id] = { ...q, id, age: ag }; } });
       return d;
     }
@@ -179,14 +180,18 @@ function demoLoad() {
 function demoSave() { try { localStorage.setItem(DKEY, JSON.stringify(S.db)); } catch (e) { toast('இந்த browser-இல் save செய்ய முடியவில்லை'); } }
 
 /* ---------------- storage: live (Supabase) ---------------- */
-const TBL = { schedule: ['schedule', 'id'], students: ['students', 'index_no'], priv: ['student_private', 'index_no'], interests: ['interests', 'index_no'], trials: ['trials', 'id'], entries: ['entries', 'id'], squads: ['squads', 'id'], results: ['results', 'id'], news: ['news', 'id'], settings: ['settings', 'key'] };
+const TBL = { sponsors: ['sponsors', 'id'], schedule: ['schedule', 'id'], students: ['students', 'index_no'], priv: ['student_private', 'index_no'], interests: ['interests', 'index_no'], trials: ['trials', 'id'], entries: ['entries', 'id'], squads: ['squads', 'id'], results: ['results', 'id'], news: ['news', 'id'], settings: ['settings', 'key'] };
 async function fetchAll(t) {
   let out = [], from = 0; const step = 1000;
   for (; ;) { const { data, error } = await sb.from(t).select('*').range(from, from + step - 1); if (error) throw error; out = out.concat(data || []); if (!data || data.length < step) break; from += step; }
   return out;
 }
 async function liveLoad() {
-  const db = { students: {}, priv: {}, interests: {}, trials: {}, entries: {}, squads: {}, results: {}, news: {}, schedule: {}, settings: {}, log: [] };
+  S.loadErr = '';
+  try { return await liveLoad0(); } catch (e) { S.loadErr = e.message || String(e); throw e; }
+}
+async function liveLoad0() {
+  const db = { students: {}, priv: {}, interests: {}, trials: {}, entries: {}, squads: {}, results: {}, news: {}, schedule: {}, sponsors: {}, settings: {}, log: [] };
   for (const k of ['students', 'trials', 'entries', 'squads', 'results', 'news', 'schedule', 'settings']) {
     const [t, pk] = TBL[k]; const rows = await fetchAll(t);
     rows.forEach(r => { if (k === 'settings') db.settings[r.key] = r.value; else db[k][r[pk]] = r; });
@@ -194,6 +199,7 @@ async function liveLoad() {
   if (can('private')) {
     (await fetchAll('student_private')).forEach(r => db.priv[r.index_no] = r);
     (await fetchAll('interests')).forEach(r => db.interests[r.index_no] = r);
+    if (S.role === 'admin') { (await fetchAll('sponsors')).forEach(r => db.sponsors[r.id] = r); }
     if (S.role === 'admin') { const { data } = await sb.from('activity_log').select('*').order('at', { ascending: false }).limit(150); db.log = data || []; }
   } else {
     const { data } = await sb.rpc('interest_flags'); (data || []).forEach(r => db.interests[r.index_no] = r);
@@ -230,9 +236,10 @@ async function loadPortal(ix) {
   if (LIVE) { const { data, error } = await sb.rpc('portal', { p_index: ix }); if (error) { toast(error.message); return null; } return data; }
   return portalFromDb(ix);
 }
-async function loadBoard() {
+async function loadBoard() { await loadBoard0(); spRemember(); }
+async function loadBoard0() {
   if (LIVE) { const { data } = await sb.rpc('public_board'); S.board = data || { news: [], results: [], settings: {} }; if (S.board.settings) Object.entries(S.board.settings).forEach(([k, v]) => { if (!isStaff()) S.db.settings[k] = v; }); return; }
-  S.board = { news: Object.values(S.db.news), results: Object.values(S.db.results).filter(r => r.source === 'official'), schedule: Object.values(S.db.schedule || {}) };
+  S.board = { news: Object.values(S.db.news), results: Object.values(S.db.results).filter(r => r.source === 'official'), schedule: Object.values(S.db.schedule || {}), sponsors: Object.values(S.db.sponsors || {}).filter(spLive) };
 }
 async function submitConsent(ix, data) {
   if (LIVE) { const { error } = await sb.rpc('submit_consent', { p_index: ix, p_data: data }); if (error) throw error; return; }
@@ -297,9 +304,9 @@ function pickStudent(filterFn, title, onPick) {
 const app = $('#app');
 const STAFF_PAGES = [
   ['dash', 'Dashboard', 'home'], ['students', 'Students', 'users'], ['select', 'Selection – தெரிவு', 'stop'], ['teams', 'Team Games', 'G2'], ['march', 'March Past', 'flag'],
-  ['numbers', 'Numbers', 'form'], ['results', 'Results & Points', 'medal'], ['schedule', 'Schedule – அட்டவணை', 'cal'], ['formsadmin', 'Forms – படிவங்கள்', 'form'], ['news', 'News', 'news'], ['config', 'Settings', 'menu']
+  ['numbers', 'Numbers', 'form'], ['results', 'Results & Points', 'medal'], ['schedule', 'Schedule – அட்டவணை', 'cal'], ['formsadmin', 'Forms – படிவங்கள்', 'form'], ['news', 'News', 'news'], ['sponsors', 'Sponsors – அனுசரணை', 'hand'], ['config', 'Settings', 'menu']
 ];
-const pageOk = k => k === 'config' ? S.role === 'admin' : k === 'formsadmin' ? can('private') : true;
+const pageOk = k => (k === 'config' || k === 'sponsors') ? S.role === 'admin' : k === 'formsadmin' ? can('private') : true;
 function route() { return (location.hash || '').replace('#', '') || (isStaff() ? 'dash' : 'home'); }
 function go(r) { if (location.hash === '#' + r) render(); else location.hash = r; }
 window.addEventListener('hashchange', () => render());
@@ -318,7 +325,7 @@ function renderChrome() {
   {
     const r0 = route(), pc0 = pendingCount();
     const it = (k, t, ic) => `<a href="#${k}" class="${r0 === k ? 'on' : ''}">${ico(ic, '')}<span>${t}</span>${k === 'select' && pc0 ? `<span class="n">${pc0}</span>` : ''}</a>`;
-    bn.innerHTML = it('dash', 'Home', 'home') + it('students', 'Students', 'users') + it('select', 'தெரிவு', 'stop') + it('results', 'Results', 'medal') + `<button type="button" id="bnMore" class="${['teams', 'march', 'numbers', 'news', 'config', 'home', 'schedule', 'formsadmin'].includes(r0) ? 'on' : ''}">${ico('menu', '')}<span>More</span></button>`;
+    bn.innerHTML = it('dash', 'Home', 'home') + it('students', 'Students', 'users') + it('select', 'தெரிவு', 'stop') + it('results', 'Results', 'medal') + `<button type="button" id="bnMore" class="${['teams', 'march', 'numbers', 'news', 'config', 'home', 'schedule', 'formsadmin', 'sponsors'].includes(r0) ? 'on' : ''}">${ico('menu', '')}<span>More</span></button>`;
     $('#bnMore').onclick = () => modal(`<h3>Menu</h3><div class="grid g2">${[['home', 'மாணவர் பக்கம்', 'flag'], ...STAFF_PAGES.filter(([k]) => !['dash', 'students', 'select', 'results'].includes(k) && pageOk(k))].map(([k, t, ic]) => `<a class="btn line" style="justify-content:flex-start" href="#${k}">${ico(ic)} ${t}</a>`).join('')}</div><div class="row" style="margin-top:12px"><button class="btn line" data-close type="button">மூடு</button></div>`);
   }
   const r = route(); const pc = pendingCount();
@@ -334,8 +341,10 @@ function render() {
   const staffOnly = STAFF_PAGES.map(x => x[0]);
   if (staffOnly.includes(r) && !isStaff()) { location.hash = 'home'; return; }
   if (staffOnly.includes(r) && !pageOk(r)) { location.hash = 'dash'; return; }
-  const fn = { forms: pForms, consent: pConsent, schedule: pSchedule, formsadmin: pFormsAdmin, home: pHome, me: pMe, form: pForm, rules: pRules, points: pPoints, dash: pDash, students: pStudents, select: pSelect, teams: pTeams, march: pMarch, numbers: pNumbers, results: pResults, news: pNews, config: pConfig }[r] || pHome;
+  const fn = { sponsors: pSponsors, forms: pForms, consent: pConsent, schedule: pSchedule, formsadmin: pFormsAdmin, home: pHome, me: pMe, form: pForm, rules: pRules, points: pPoints, dash: pDash, students: pStudents, select: pSelect, teams: pTeams, march: pMarch, numbers: pNumbers, results: pResults, news: pNews, config: pConfig }[r] || pHome;
+  clearInterval(S.slT); S.slT = null;
   app.innerHTML = ''; fn();
+  spAfterRender();
   window.scrollTo(0, 0);
 }
 
@@ -352,6 +361,7 @@ function pHome() {
     </div>
     <img class="lg" src="logo.png" alt="">
   </section>
+  ${spSlider('slider')}
   <div class="tiles">
     <a class="tile t-a" href="#form">${ico('form')}<span>விருப்பப் படிவம்<br><small>Interest form</small></span></a>
     <a class="tile t-b" href="#points">${ico('trophy')}<span>Ruby Points: ${t.all}<br><small>Results</small></span></a>
@@ -386,12 +396,192 @@ function askIndex(next) {
   $('#f2').addEventListener('submit', e => { e.preventDefault(); openMe($('#ix2').value, next); });
 }
 
+/* ================= SPONSORS ================= */
+function spSampleSvg(w, h, bg, t1, t2, t3) { return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${bg}"/><stop offset="1" stop-color="#22030a"/></linearGradient></defs><rect width="100%" height="100%" fill="url(#g)"/><circle cx="${w * .85}" cy="${h * .2}" r="${h * .45}" fill="#ffffff10"/><text x="50%" y="${h * .36}" text-anchor="middle" font-family="Arial" font-weight="700" font-size="${h * .07}" fill="#ffd6dd" letter-spacing="4">${t1}</text><text x="50%" y="${h * .56}" text-anchor="middle" font-family="Arial" font-weight="800" font-size="${h * .15}" fill="#fff">${t2}</text><text x="50%" y="${h * .74}" text-anchor="middle" font-family="Arial" font-size="${h * .065}" fill="#ffffffcc">${t3}</text></svg>`); }
+function spSampleLogo(t, c) { return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="240" height="120" viewBox="0 0 240 120"><rect x="4" y="4" width="232" height="112" rx="18" fill="#fff" stroke="${c}" stroke-width="6"/><text x="120" y="62" text-anchor="middle" font-family="Arial" font-weight="800" font-size="30" fill="${c}">${t}</text><text x="120" y="92" text-anchor="middle" font-family="Arial" font-size="16" fill="#555">SAMPLE</text></svg>`); }
+function demoSponsors() {
+  return {
+    spdemo1: { id: 'spdemo1', name: 'Sample Title Sponsor', tagline: 'இது மாதிரி மட்டும் – Admin மாற்றலாம்', tier: 'title', places: Object.keys(SP_PLACES), targets: [], logo: spSampleLogo('YOUR LOGO', '#9b0f2a'), posters: [spSampleSvg(1280, 720, '#9b0f2a', 'TITLE SPONSOR', 'உங்கள் விளம்பரம்', 'Ruby House App · Sports Meet 2027'), spSampleSvg(1280, 720, '#6d0a1e', 'SAMPLE POSTER', 'Your Poster Here', 'Posters slide every 5 seconds')], link_type: 'none', link: '', approved: true, active: true, ord: 0, views: 0, clicks: 0, notes: 'DEMO sample' },
+    spdemo2: { id: 'spdemo2', name: 'Sample Event Sponsor', tagline: '', tier: 'event', places: ['sched', 'me', 'ticker', 'print'], targets: ['100m', 'Football'], logo: spSampleLogo('EVENT', '#5a0a19'), posters: [], link_type: 'none', link: '', approved: true, active: true, ord: 1, views: 0, clicks: 0, notes: 'DEMO sample' }
+  };
+}
+
+const SP_TIERS = { title: ['Title Sponsor', 'பிரதான அனுசரணையாளர்'], gold: ['Gold Sponsor', 'தங்க அனுசரணை'], silver: ['Silver Sponsor', 'வெள்ளி அனுசரணை'], event: ['Event Sponsor', 'போட்டி அனுசரணை'], kind: ['In-kind Sponsor', 'பொருள் உதவி'] };
+const SP_RANK = { title: 0, gold: 1, event: 2, silver: 3, kind: 4 };
+const SP_PLACES = { intro: ['Intro screen – "Powered by"', 'App intro screen ("Powered by")'], slider: ['Home poster slider', 'Home page poster slider'], ticker: ['Logo strip (எல்லாப் பக்கமும்)', 'Scrolling logo strip on every page'], me: ['மாணவர் "என் பக்கம்"', 'Student "My page"'], sched: ['Schedule, News & WhatsApp shares', 'Schedule cards, news and WhatsApp shares'], dash: ['Staff Dashboard banner', 'Teachers\' and leaders\' dashboard banner'], print: ['A4 documents (Bibs, sheets)', 'Printed A4 documents (bibs, entry sheets, results)'] };
+const SP_DEF_PLACES = { title: Object.keys(SP_PLACES), gold: ['slider', 'ticker', 'sched', 'dash', 'print', 'me'], silver: ['ticker'], event: ['sched', 'me', 'ticker', 'print'], kind: ['ticker'] };
+const SP_LINK = { none: 'Link இல்லை', wa: 'WhatsApp', call: 'Phone call', web: 'Website', fb: 'Facebook page', map: 'Google Maps' };
+function spLive(x) { const t = today(); return x && x.active !== false && x.approved && (!x.start_date || x.start_date <= t) && (!x.end_date || x.end_date >= t); }
+function spAll() { return (S.board?.sponsors || []).filter(spLive).slice().sort((a, b) => (SP_RANK[a.tier] ?? 9) - (SP_RANK[b.tier] ?? 9) || (a.ord || 0) - (b.ord || 0) || String(a.name).localeCompare(String(b.name))); }
+const spIn = place => spAll().filter(x => (x.places || []).includes(place));
+const spNorm = v => String(v || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+function spFor(name, place) { const n = spNorm(name); const l = spIn(place); return (n && l.find(x => x.tier === 'event' && (x.targets || []).some(t => spNorm(t) === n))) || l.find(x => x.tier === 'title') || null; }
+function spHref(x) {
+  const v = String(x.link || '').trim(); if (!v || x.link_type === 'none') return '';
+  if (x.link_type === 'wa') { const d = v.replace(/\D/g, '').replace(/^0/, '94'); return 'https://wa.me/' + d; }
+  if (x.link_type === 'call') return 'tel:' + v.replace(/[^\d+]/g, '');
+  return /^https?:\/\//i.test(v) ? v : 'https://' + v;
+}
+function spLink(x, inner, cls = '') { const h = spHref(x); return h ? `<a class="${cls}" href="${esc(h)}" target="_blank" rel="noopener sponsored" data-spc="${esc(x.id)}">${inner}</a>` : `<span class="${cls}">${inner}</span>`; }
+function spBy(name, place) { const x = spFor(name, place); return x ? `<div class="spby">${spLink(x, `${x.logo ? `<img src="${esc(x.logo)}" alt="">` : ''}<span>Sponsored by <b>${esc(x.name)}</b></span>`)}</div>` : ''; }
+function spShare(name) { const x = spFor(name, 'sched'); return x ? `\n🤝 Sponsored by ${x.name}` : ''; }
+function spMeBanner() { const x = spIn('me').find(x => x.tier === 'title') || spIn('me')[0]; return x ? `<div class="spme">${spLink(x, `${x.logo ? `<img src="${esc(x.logo)}" alt="">` : ''}<span><small>உங்கள் போட்டிகள் · Proudly supported by</small><b>${esc(x.name)}</b>${x.tagline ? `<small>${esc(x.tagline)}</small>` : ''}</span>`)}</div>` : ''; }
+function spSlides(place) { const out = []; spIn(place).forEach(x => { const ps = (x.posters || []).filter(Boolean); if (ps.length) ps.forEach(p => out.push({ x, img: p })); else if (x.logo) out.push({ x, img: '', logo: x.logo }); }); return out; }
+function spSlider(place, compact) {
+  let sl = spSlides(place);
+  if (!sl.length) {
+    if (place !== 'slider') return '';
+    const c = set('sponsorContact') || '';
+    return `<section class="spsl empty${compact ? ' cmp' : ''}"><div class="spad"><div class="small" style="letter-spacing:.12em;text-transform:uppercase;opacity:.8">Sponsorship</div><b>உங்கள் விளம்பரம் இங்கே!</b><span>Ruby House App-இல் உங்கள் வணிகத்தை 548 மாணவர்களுக்கும் பெற்றோருக்கும் காட்டுங்கள்.</span>${c ? `<span class="pill" style="margin-top:6px">${esc(c)}</span>` : ''}</div></section>`;
+  }
+  return `<section class="spsl${compact ? ' cmp' : ''}" data-sl="${place}"><div class="trk">${sl.map((o, i) => `<button type="button" class="sl" data-spo="${esc(o.x.id)}" data-img="${esc(o.img)}" aria-label="${esc(o.x.name)}">${o.img ? `<span class="bg" style="background-image:url('${esc(o.img)}')"></span><img src="${esc(o.img)}" alt="${esc(o.x.name)}" ${i ? 'loading="lazy"' : ''}>` : `<span class="lgsl"><img src="${esc(o.logo)}" alt=""><b>${esc(o.x.name)}</b>${o.x.tagline ? `<small>${esc(o.x.tagline)}</small>` : ''}</span>`}<span class="cap"><span class="tg">${esc(SP_TIERS[o.x.tier]?.[0] || 'Sponsor')}</span>${esc(o.x.name)}</span></button>`).join('')}</div>${sl.length > 1 ? `<div class="dots">${sl.map((_, i) => `<i class="${i ? '' : 'on'}"></i>`).join('')}</div>` : ''}</section>`;
+}
+function spTicker() {
+  const l = spIn('ticker').filter(x => x.logo || x.name); if (!l.length) return '';
+  let row = l.slice(); while (row.length < 8) row = row.concat(l);
+  const item = x => spLink(x, x.logo ? `<img src="${esc(x.logo)}" alt="${esc(x.name)}">` : `<b>${esc(x.name)}</b>`, 'tki');
+  return `<section class="sptk" aria-label="Sponsors"><div class="lb">Our Sponsors · எமது அனுசரணையாளர்கள்</div><div class="mq"><div class="rw">${row.map(item).join('')}${row.map(item).join('')}</div></div></section>`;
+}
+function spFooter() { const l = spIn('print').filter(x => x.logo); if (!l.length) return ''; return `<div class="spf"><span>Sponsored by</span>${l.slice(0, 6).map(x => `<img src="${esc(x.logo)}" alt="${esc(x.name)}">`).join('')}</div>`; }
+function spRemember() { try { const t = spIn('intro')[0]; if (t && t.logo) localStorage.setItem('ruby_title', JSON.stringify({ name: t.name, logo: t.logo })); else localStorage.removeItem('ruby_title'); } catch (e) { } }
+function spHit(id, kind) {
+  if (!id) return;
+  if (kind === 'view') { const k = 'ruby_sv_' + id; try { if (sessionStorage.getItem(k)) return; sessionStorage.setItem(k, '1'); } catch (e) { } }
+  if (LIVE) { sb.rpc('sponsor_hit', { p_id: id, p_kind: kind }).then(() => { }, () => { }); return; }
+  const x = S.db.sponsors?.[id]; if (x) { x[kind === 'click' ? 'clicks' : 'views'] = (x[kind === 'click' ? 'clicks' : 'views'] || 0) + 1; demoSave(); }
+}
+function spBindSliders() {
+  $$('.spsl[data-sl]', app).forEach(box => {
+    if (box.dataset.b) return; box.dataset.b = 1;
+    const trk = $('.trk', box), dots = $$('.dots i', box), n = trk.children.length;
+    const cur = () => Math.round(trk.scrollLeft / Math.max(1, trk.clientWidth));
+    trk.addEventListener('scroll', () => { const i = cur(); dots.forEach((d, j) => d.classList.toggle('on', j === i)); }, { passive: true });
+    let hold = 0; ['pointerdown', 'touchstart'].forEach(ev => trk.addEventListener(ev, () => hold = Date.now(), { passive: true }));
+    if (n > 1) { const t = setInterval(() => { if (!document.body.contains(box)) return clearInterval(t); if (Date.now() - hold < 8000 || document.hidden) return; trk.scrollTo({ left: ((cur() + 1) % n) * trk.clientWidth, behavior: 'smooth' }); }, 5000); S.slTs = (S.slTs || []).concat(t); }
+    $$('.sl', box).forEach(b => b.addEventListener('click', () => spOpen(b.dataset.spo, b.dataset.img)));
+  });
+}
+function spOpen(id, img) {
+  const x = spAll().find(y => y.id === id); if (!x) return; const h = spHref(x);
+  modal(`<div class="spbig">${img ? `<img src="${esc(img)}" alt="${esc(x.name)}">` : x.logo ? `<img src="${esc(x.logo)}" alt="" style="max-height:180px;background:#fff">` : ''}</div>
+   <h3 style="margin:10px 0 2px">${esc(x.name)}</h3><div class="small muted">${esc(SP_TIERS[x.tier]?.[0] || '')}${x.tagline ? ' · ' + esc(x.tagline) : ''}</div>
+   <div class="row" style="margin-top:12px">${h ? `<a class="btn" href="${esc(h)}" target="_blank" rel="noopener sponsored" data-spc="${esc(x.id)}">${x.link_type === 'wa' ? 'WhatsApp-இல் தொடர்புகொள்' : x.link_type === 'call' ? 'அழைக்கவும்' : x.link_type === 'map' ? 'இடத்தைப் பார்' : 'மேலும் பார்'} →</a>` : ''}<button class="btn line" data-close type="button">மூடு</button></div>`, b => $$('[data-spc]', b).forEach(a => a.addEventListener('click', () => spHit(a.dataset.spc, 'click'))));
+}
+function spAfterRender() {
+  (S.slTs || []).forEach(clearInterval); S.slTs = [];
+  if (route() !== 'sponsors') app.insertAdjacentHTML('beforeend', spTicker());
+  spBindSliders();
+  $$('[data-spc]', app).forEach(a => { if (a.dataset.b) return; a.dataset.b = 1; a.addEventListener('click', () => spHit(a.dataset.spc, 'click')); });
+  new Set($$('[data-spo],[data-spc]', app).map(e => e.dataset.spo || e.dataset.spc)).forEach(id => spHit(id, 'view'));
+}
+// shrink an uploaded picture so phones load it fast
+function spShrink(file, max, type) {
+  return new Promise((ok, bad) => {
+    const fr = new FileReader(); fr.onerror = bad;
+    fr.onload = () => { const im = new Image(); im.onerror = () => bad(new Error('படத்தைத் திறக்க முடியவில்லை')); im.onload = () => {
+      const k = Math.min(1, max / Math.max(im.width, im.height)); const c = document.createElement('canvas'); c.width = Math.round(im.width * k); c.height = Math.round(im.height * k);
+      const g = c.getContext('2d'); if (type === 'image/jpeg') { g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); } g.drawImage(im, 0, 0, c.width, c.height);
+      c.toBlob(b => b ? ok(b) : bad(new Error('படம் சுருக்க முடியவில்லை')), type, 0.84);
+    }; im.src = fr.result; };
+    fr.readAsDataURL(file);
+  });
+}
+async function spUpload(file, id, kind) {
+  if (!/^image\//.test(file.type)) throw new Error('படக் file (JPG/PNG) மட்டும்');
+  const type = kind === 'logo' ? 'image/png' : 'image/jpeg';
+  const blob = await spShrink(file, kind === 'logo' ? 480 : 1280, type);
+  if (!LIVE) return await new Promise(r => { const fr = new FileReader(); fr.onload = () => r(fr.result); fr.readAsDataURL(blob); });
+  const path = `${id}/${kind}-${Date.now()}.${type === 'image/png' ? 'png' : 'jpg'}`;
+  const { error } = await sb.storage.from('sponsors').upload(path, blob, { contentType: type, cacheControl: '31536000', upsert: false });
+  if (error) throw error;
+  return sb.storage.from('sponsors').getPublicUrl(path).data.publicUrl;
+}
+function pSponsors() {
+  const all = Object.values(S.db.sponsors || {}).sort((a, b) => (SP_RANK[a.tier] ?? 9) - (SP_RANK[b.tier] ?? 9) || (a.ord || 0) - (b.ord || 0));
+  const live = all.filter(spLive);
+  const st = x => !x.approved ? '<span class="tag warn">அனுமதி இல்லை</span>' : x.active === false ? '<span class="tag grey">நிறுத்தப்பட்டது</span>' : x.end_date && x.end_date < today() ? '<span class="tag grey">காலம் முடிந்தது</span>' : x.start_date && x.start_date > today() ? '<span class="tag grey">ஆரம்பிக்கவில்லை</span>' : '<span class="tag ok">● காட்டப்படுகிறது</span>';
+  app.innerHTML = `<div class="h"><h2>Sponsors – அனுசரணை</h2><button class="btn sm" id="nsp" type="button">+ புதிய Sponsor</button></div>
+  <p class="muted small" style="margin-top:-6px">Admin மட்டும். பாடசாலை அனுமதி ✓ இட்டு "Active" ஆக உள்ள sponsors மட்டுமே app-இல் தெரியும்.</p>
+  <div class="grid g4"><div class="kpi alt"><span>Sponsors</span><b>${all.length}</b></div><div class="kpi alt"><span>இப்போது காட்டப்படுபவை</span><b>${live.length}</b></div>
+   <div class="kpi alt"><span>மொத்தப் பார்வைகள்</span><b>${all.reduce((a, x) => a + (+x.views || 0), 0)}</b><span class="small muted">sessions</span></div><div class="kpi alt"><span>மொத்த clicks</span><b>${all.reduce((a, x) => a + (+x.clicks || 0), 0)}</b></div></div>
+  <div class="card" style="margin-top:12px">${all.map(x => `<div class="spr"><div class="lg">${x.logo ? `<img src="${esc(x.logo)}" alt="">` : ico('hand')}</div>
+     <div style="flex:1;min-width:0"><div class="nm">${esc(x.name)} ${st(x)}</div><div class="small muted">${esc(SP_TIERS[x.tier]?.[0] || '')}${x.tier === 'event' && (x.targets || []).length ? ' · ' + esc(x.targets.join(', ')) : ''} · ${(x.posters || []).length} posters · ${x.start_date ? esc(fmtDay(x.start_date)) : 'இன்று'} → ${x.end_date ? esc(fmtDay(x.end_date)) : 'முடிவில்லை'}</div>
+     <div class="small">👁 ${+x.views || 0} பார்வை · 👆 ${+x.clicks || 0} clicks · ${(x.places || []).length} இடங்கள்</div></div>
+     <div class="row"><button type="button" class="btn sm line" data-ed="${esc(x.id)}">திருத்து</button><button type="button" class="btn sm ghost" data-rp="${esc(x.id)}">Report (A4)</button><button type="button" class="btn sm danger" data-rm="${esc(x.id)}">நீக்கு</button></div></div>`).join('') || '<div class="empty">இன்னும் sponsors இல்லை. "+ புதிய Sponsor" இடவும்.</div>'}</div>
+  <div class="card" style="margin-top:12px"><div class="sec-t" style="margin-top:0">${ico('hand')} Sponsor இல்லாத போது காட்டப்படும் தொடர்பு</div>
+   <p class="small muted" style="margin-top:0">Home slider-இல் "உங்கள் விளம்பரம் இங்கே" அட்டையில் இது தெரியும்.</p>
+   <div class="row"><input id="spc" style="flex:1;min-width:200px" placeholder="உ-ம் Sponsorship: House Master – 07X XXX XXXX" value="${esc(set('sponsorContact') || '')}"><button type="button" class="btn sm" id="spcs">Save</button></div></div>
+  <div class="card" style="margin-top:12px"><div class="sec-t" style="margin-top:0">விளம்பர விதிமுறைகள்</div><ul class="small" style="margin:0;padding-left:18px">
+   <li>அதிபர் / பாடசாலை அனுமதி பெற்ற பின்னரே "அனுமதி ✓" இடவும்.</li><li>Energy drinks, junk food, betting, புகையிலை, மது போன்றவற்றின் விளம்பரங்கள் ஏற்கப்படாது.</li><li>Popup விளம்பரங்கள் இல்லை; slider, logo strip, "Sponsored by" மட்டும்.</li><li>பணம் app மூலம் பெறப்படாது; பற்றுச்சீட்டு (receipt) மூலம் இல்லப் பொறுப்பாசிரியர் பெறுவார்.</li></ul></div>`;
+  $('#nsp').addEventListener('click', () => spEdit(null));
+  $('#spcs').addEventListener('click', async () => { await put('settings', { key: 'sponsorContact', value: $('#spc').value.trim() }); toast('Save ✓'); });
+  $$('[data-ed]', app).forEach(b => b.addEventListener('click', () => spEdit(S.db.sponsors[b.dataset.ed])));
+  $$('[data-rp]', app).forEach(b => b.addEventListener('click', () => printDoc('sponsor', [b.dataset.rp])));
+  $$('[data-rm]', app).forEach(b => b.addEventListener('click', () => confirmBox(`"${S.db.sponsors[b.dataset.rm].name}" sponsor-ஐ நீக்கவா?`, async () => { await del('sponsors', b.dataset.rm); await loadBoard(); render(); })));
+}
+function spEdit(x) {
+  const id = x?.id || ('sp' + Date.now().toString(36));
+  const w = { posters: [], places: [], targets: [], tier: 'gold', link_type: 'wa', active: true, approved: false, ord: 0, views: 0, clicks: 0, ...(x || {}) };
+  w.places = (x ? w.places : SP_DEF_PLACES.gold).slice(); w.posters = (w.posters || []).slice(); w.targets = (w.targets || []).slice();
+  const names = [...EV_ORDER.map(c => EV[c].en), ...Object.values(GAMES).map(g => g.en)].filter((v, i, a) => a.indexOf(v) === i);
+  modal(`<h3>${x ? 'Sponsor-ஐத் திருத்து' : 'புதிய Sponsor'}</h3>
+   <label class="f">நிறுவனம் / நபர் பெயர் *</label><input id="sn" value="${esc(w.name || '')}">
+   <label class="f">ஒரு வரி விளம்பரம் (Tagline)</label><input id="stg" maxlength="80" value="${esc(w.tagline || '')}" placeholder="உ-ம் Mawanella-வின் சிறந்த sports shop">
+   <label class="f">Package</label><select id="stier">${Object.entries(SP_TIERS).map(([k, t]) => `<option value="${k}" ${w.tier === k ? 'selected' : ''}>${t[0]} – ${t[1]}</option>`).join('')}</select>
+   <div id="stw" class="${w.tier === 'event' ? '' : 'hide'}"><label class="f">எந்தப் போட்டிகள் / விளையாட்டுகள்?</label><div class="chips" id="stg2">${names.map(n => `<button type="button" class="chip ${w.targets.includes(n) ? 'on' : ''}" data-t="${esc(n)}" style="min-height:34px;padding:3px 10px">${esc(n)}</button>`).join('')}</div></div>
+   <label class="f">எங்கெல்லாம் காட்ட வேண்டும்</label><div class="chips" id="spl">${Object.entries(SP_PLACES).map(([k, t]) => `<button type="button" class="chip ${w.places.includes(k) ? 'on' : ''}" data-p="${k}" style="min-height:36px;padding:4px 10px">${esc(t[0])}</button>`).join('')}</div>
+   <label class="f">Logo (PNG, வெள்ளை / transparent பின்னணி சிறந்தது)</label><div class="row"><div class="splogo" id="slg">${w.logo ? `<img src="${esc(w.logo)}" alt="">` : '—'}</div><input type="file" id="slf" accept="image/*" style="flex:1"></div>
+   <label class="f">Posters / விளம்பரப் படங்கள் (slider-இல் ஓடும்)</label><div class="sppos" id="spp"></div><input type="file" id="spf" accept="image/*" multiple>
+   <label class="f">Click செய்தால் திறப்பது</label><div class="grid g2"><select id="slt">${Object.entries(SP_LINK).map(([k, t]) => `<option value="${k}" ${w.link_type === k ? 'selected' : ''}>${t}</option>`).join('')}</select><input id="sli" value="${esc(w.link || '')}" placeholder="இலக்கம் அல்லது link"></div>
+   <div class="grid g2"><div><label class="f">ஆரம்பம்</label><input type="date" id="ssd" value="${esc(w.start_date || '')}"></div><div><label class="f">முடிவு</label><input type="date" id="sed" value="${esc(w.end_date || '')}"></div></div>
+   <label class="f">வரிசை (சிறிய எண் முதலில்)</label><input id="sor" type="number" value="${+w.ord || 0}" style="max-width:120px">
+   <label class="f">Admin குறிப்பு (தொடர்பாளர், தொகை, receipt இல. – Admin-க்கு மட்டும்)</label><textarea id="snt">${esc(w.notes || '')}</textarea>
+   <label class="row" style="gap:8px;margin-top:10px"><input type="checkbox" id="sap" ${w.approved ? 'checked' : ''} style="width:22px;min-height:22px"> அதிபர் / பாடசாலை அனுமதி பெறப்பட்டது ✓</label>
+   <label class="row" style="gap:8px;margin-top:6px"><input type="checkbox" id="sac" ${w.active !== false ? 'checked' : ''} style="width:22px;min-height:22px"> Active – app-இல் காட்டு</label>
+   <div class="row" style="margin-top:12px"><button class="btn" id="ssv" type="button">Save</button><button class="btn line" data-close type="button">மூடு</button></div>`, (b, close) => {
+    const drawP = () => { $('#spp', b).innerHTML = w.posters.map((p, i) => `<div class="pp"><img src="${esc(p)}" alt=""><button type="button" data-x="${i}" aria-label="நீக்கு">✕</button>${i ? `<button type="button" class="up" data-u="${i}" aria-label="முன்னே">◀</button>` : ''}</div>`).join('') || '<span class="small muted">இன்னும் posters இல்லை</span>'; };
+    drawP();
+    $('#spp', b).addEventListener('click', e => { const xb = e.target.closest('[data-x]'), ub = e.target.closest('[data-u]'); if (xb) { w.posters.splice(+xb.dataset.x, 1); drawP(); } if (ub) { const i = +ub.dataset.u; [w.posters[i - 1], w.posters[i]] = [w.posters[i], w.posters[i - 1]]; drawP(); } });
+    $('#stier', b).addEventListener('change', e => { $('#stw', b).classList.toggle('hide', e.target.value !== 'event'); if (!x) { w.places = SP_DEF_PLACES[e.target.value].slice(); $$('#spl .chip', b).forEach(c => c.classList.toggle('on', w.places.includes(c.dataset.p))); } });
+    $('#spl', b).addEventListener('click', e => { const c = e.target.closest('[data-p]'); if (c) c.classList.toggle('on'); });
+    $('#stg2', b).addEventListener('click', e => { const c = e.target.closest('[data-t]'); if (c) c.classList.toggle('on'); });
+    $('#slf', b).addEventListener('change', async e => { const f = e.target.files[0]; if (!f) return; toast('Logo upload ஆகிறது…'); try { w.logo = await spUpload(f, id, 'logo'); $('#slg', b).innerHTML = `<img src="${esc(w.logo)}" alt="">`; toast('Logo ✓'); } catch (err) { toast('Upload பிழை: ' + (err.message || err), 4000); } e.target.value = ''; });
+    $('#spf', b).addEventListener('change', async e => { const fs = [...e.target.files]; for (const f of fs) { toast('Poster upload ஆகிறது…'); try { w.posters.push(await spUpload(f, id, 'poster')); drawP(); } catch (err) { toast('Upload பிழை: ' + (err.message || err), 4000); } } if (fs.length) toast('Posters ✓'); e.target.value = ''; });
+    $('#ssv', b).addEventListener('click', async () => {
+      const row = { id, name: $('#sn', b).value.trim(), tagline: $('#stg', b).value.trim(), tier: $('#stier', b).value, targets: $$('#stg2 .on', b).map(c => c.dataset.t), places: $$('#spl .on', b).map(c => c.dataset.p), logo: w.logo || '', posters: w.posters, link_type: $('#slt', b).value, link: $('#sli', b).value.trim(), start_date: $('#ssd', b).value || null, end_date: $('#sed', b).value || null, ord: +$('#sor', b).value || 0, notes: $('#snt', b).value.trim(), approved: $('#sap', b).checked, active: $('#sac', b).checked, views: +w.views || 0, clicks: +w.clicks || 0, at: nowIso() };
+      if (!row.name) return toast('பெயரை இடவும்');
+      if (row.tier !== 'event') row.targets = [];
+      if (row.tier === 'event' && !row.targets.length) return toast('Event sponsor-க்குப் போட்டியைத் தெரிவு செய்யவும்');
+      if (row.link_type !== 'none' && !row.link) return toast('தொடர்பு இலக்கம் / link-ஐ இடவும்');
+      if (!row.logo && !row.posters.length) return toast('Logo அல்லது ஒரு poster ஆவது upload செய்யவும்');
+      if (row.end_date && row.start_date && row.end_date < row.start_date) return toast('முடிவுத் திகதி ஆரம்பத்துக்கு முன் உள்ளது');
+      try { await put('sponsors', row); } catch (e) { return; }
+      await loadBoard(); close(); toast(row.approved && row.active ? 'Save ✓ – app-இல் தெரிகிறது' : 'Save ✓ (அனுமதி / Active இல்லாததால் இன்னும் காட்டப்படாது)', 3500); render();
+    });
+  });
+}
+function spReportPage(x) {
+  if (!x) return '';
+  return `<div class="page">${ph('Sponsor Acknowledgement')}
+   <p style="text-align:right">Date: ${esc(fmtDate(nowIso()))}</p>
+   <div style="display:flex;gap:16px;align-items:center;margin:8px 0 14px">${x.logo ? `<img src="${esc(x.logo)}" style="height:26mm;max-width:60mm;object-fit:contain" alt="">` : ''}<div><div style="font-size:18pt;font-weight:700">${esc(x.name)}</div><div>${esc(SP_TIERS[x.tier]?.[0] || '')}${x.tier === 'event' && (x.targets || []).length ? ' – ' + esc(x.targets.join(', ')) : ''}</div></div></div>
+   <p>Dear Sponsor,</p>
+   <p>On behalf of Ruby House, Baduriya Central College – Mawanella, we sincerely thank you for supporting our Inter House Sports Meet 2027. Your support helps our students train, compete and grow.</p>
+   <h3 style="margin:14px 0 6px">Where your brand appears in the Ruby House App</h3>
+   <table><tr><th>#</th><th>Placement</th></tr>${(x.places || []).map((p, i) => `<tr><td>${i + 1}</td><td>${esc(SP_PLACES[p]?.[1] || p)}</td></tr>`).join('') || '<tr><td colspan="2">—</td></tr>'}</table>
+   <h3 style="margin:14px 0 6px">Reach so far</h3>
+   <table><tr><th>Period</th><th>App views (sessions)</th><th>Clicks to you</th><th>Posters</th></tr><tr><td>${x.start_date ? esc(fmtDate(x.start_date)) : 'Start'} – ${x.end_date ? esc(fmtDate(x.end_date)) : 'Ongoing'}</td><td><b>${+x.views || 0}</b></td><td><b>${+x.clicks || 0}</b></td><td>${(x.posters || []).length}</td></tr></table>
+   <p style="font-size:9.5pt;color:#555">Views count each phone or browser session that showed your logo or poster once. Clicks count taps that opened your ${esc(SP_LINK[x.link_type] || 'link')}.</p>
+   <p>We look forward to your continued partnership.</p>
+   <div class="sig"><div>House Master / Mistress</div><div>Sports Coordinator</div><div>Principal</div></div></div>`;
+}
+
 /* ---------- sharing ---------- */
 const waHref = text => 'https://wa.me/?text=' + encodeURIComponent(text);
 function copyText(text) { try { navigator.clipboard.writeText(text).then(() => toast('Copy செய்யப்பட்டது ✓'), () => toast('Copy செய்ய முடியவில்லை')); } catch (e) { toast('Copy செய்ய முடியவில்லை'); } }
 const formsLink = () => location.href.split('#')[0] + '#forms';
 const appLink = () => location.href.split('#')[0];
-function newsText(n) { return `🏆 Ruby House\n*${n.title}*\n${n.body || ''}\n\n${appLink()}`; }
+function newsText(n) { return `🏆 Ruby House\n*${n.title}*\n${n.body || ''}${/Sponsored by/.test(n.body || '') ? '' : spShare('')}\n\n${appLink()}`; }
 
 /* ---------- schedule (selection trials, practice, meetings) ---------- */
 const SCH_KINDS = { trial: 'Selection Trial – தெரிவுப் போட்டி', practice: 'Practice – பயிற்சி', meeting: 'Meeting – கூட்டம்', match: 'Match / Event – போட்டி' };
@@ -399,12 +589,12 @@ const SCH_ICON = { trial: 'stop', practice: 'run', meeting: 'users', match: 'tro
 const fmtDay = d => { const x = new Date(d + 'T00:00:00'); return isNaN(x) ? d : x.toLocaleDateString('en-GB', { weekday: 'short', day: '2-digit', month: 'short' }); };
 const fmtTime = t => { if (!t) return ''; const [h, m] = t.split(':').map(Number); return `${((h + 11) % 12) + 1}:${String(m).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`; };
 const schWho = it => `${(it.ages || []).length ? it.ages.join(', ') : 'எல்லா வயதும்'} · ${it.gender === 'B' ? 'Boys' : it.gender === 'G' ? 'Girls' : 'Boys & Girls'}`;
-function schText(it) { return `🏆 Ruby House – ${SCH_KINDS[it.kind] || it.kind}\n*${it.sport}*\n👥 ${schWho(it)}\n📅 ${fmtDay(it.date)}${it.time ? ' · ' + fmtTime(it.time) : ''}\n📍 ${it.venue || 'School Ground'}${it.note ? '\n📝 ' + it.note : ''}\n\n${appLink()}`; }
+function schText(it) { return `🏆 Ruby House – ${SCH_KINDS[it.kind] || it.kind}\n*${it.sport}*\n👥 ${schWho(it)}\n📅 ${fmtDay(it.date)}${it.time ? ' · ' + fmtTime(it.time) : ''}\n📍 ${it.venue || 'School Ground'}${it.note ? '\n📝 ' + it.note : ''}${spShare(it.sport)}\n\n${appLink()}`; }
 function schCard(it, staff) {
   const d = new Date(it.date + 'T00:00:00'); const past = it.date < today();
   return `<div class="sch ${past ? 'past' : ''}"><div class="dt"><b>${isNaN(d) ? '?' : d.getDate()}</b><span>${isNaN(d) ? '' : d.toLocaleDateString('en-GB', { month: 'short' })}</span></div>
    <div style="flex:1;min-width:0"><div class="small" style="color:var(--ruby);font-weight:700">${ico(SCH_ICON[it.kind] || 'cal', 'ico')} ${esc(SCH_KINDS[it.kind] || it.kind)}</div><div class="nm" style="font-size:17px">${esc(it.sport)}</div>
-   <div class="small muted">${esc(schWho(it))} · ${esc(fmtDay(it.date))}${it.time ? ' · ' + esc(fmtTime(it.time)) : ''} · 📍 ${esc(it.venue || 'School Ground')}</div>${it.note ? `<div class="small">${esc(it.note)}</div>` : ''}
+   <div class="small muted">${esc(schWho(it))} · ${esc(fmtDay(it.date))}${it.time ? ' · ' + esc(fmtTime(it.time)) : ''} · 📍 ${esc(it.venue || 'School Ground')}</div>${it.note ? `<div class="small">${esc(it.note)}</div>` : ''}${spBy(it.sport, 'sched')}
    <div class="row" style="margin-top:6px"><a class="btn sm ghost" href="${esc(waHref(schText(it)))}" target="_blank" rel="noopener">WhatsApp share</a>${staff ? `<button type="button" class="btn sm line" data-cp="${esc(it.id)}">Copy</button>${can('news') ? `<button type="button" class="btn sm line" data-tonews="${esc(it.id)}">News ஆக்கு</button>` : ''}<button type="button" class="btn sm line" data-ed="${esc(it.id)}">திருத்து</button><button type="button" class="btn sm danger" data-rm="${esc(it.id)}">நீக்கு</button>` : ''}</div></div></div>`;
 }
 function schUpcoming() { return (isStaff() ? Object.values(S.db.schedule || {}) : (S.board?.schedule || [])).filter(it => it.date >= today()).sort((a, b) => (a.date + (a.time || '')).localeCompare(b.date + (b.time || ''))); }
@@ -545,8 +735,8 @@ function pMe() {
       <div class="small">சுட்டெண் ${esc(s.index_no)} · ${esc(s.cls)} · ${GEN_S[s.gender]} · ${esc(agLabel(a.ag))}${a.est ? ' (ஊகம்)' : ''}</div><div class="small" style="opacity:.85">பிறந்த வருடம்: ${s.dob ? esc(s.dob.slice(0, 4)) : 'பதியப்படவில்லை'} · தவறு இருந்தால் வகுப்பாசிரியரிடம் தெரிவிக்கவும்</div>
     </div>
     <div class="card">
-      <div class="sec-t" style="margin-top:0">${ico('flag')} நான் தெரிவான போட்டிகள்</div>
-      ${d.entries.length || d.squads.length || mpos ? `<div class="list">${d.entries.map(e => `<div class="it">${ico(isRelay(evParse(e.ev).c) ? 'relay' : EV[evParse(e.ev).c]?.k === 'field' ? 'field' : 'run')}<div><div class="nm">${esc(evFull(e.ev))}</div><div class="muted small">${esc(SLOT_TA[e.slot] || e.slot)}</div></div></div>`).join('')}
+      <div class="sec-t" style="margin-top:0">${ico('flag')} நான் தெரிவான போட்டிகள்</div>${spMeBanner()}
+      ${d.entries.length || d.squads.length || mpos ? `<div class="list">${d.entries.map(e => `<div class="it">${ico(isRelay(evParse(e.ev).c) ? 'relay' : EV[evParse(e.ev).c]?.k === 'field' ? 'field' : 'run')}<div><div class="nm">${esc(evFull(e.ev))}</div><div class="muted small">${esc(SLOT_TA[e.slot] || e.slot)}</div>${spBy(EV[evParse(e.ev).c]?.en, 'me')}</div></div>`).join('')}
         ${d.squads.map(q => `<div class="it" style="color:${GAMES[q.game]?.c}">${ico(q.game)}<div style="color:var(--ink)"><div class="nm">${esc(GAMES[q.game]?.en)}</div><div class="muted small">${{ C: 'Captain', VC: 'Vice Captain', P: 'Player', R: 'Reserve' }[q.role] || ''} · ${q.age === 'OPEN' ? 'Open' : esc(q.age)}</div></div></div>`).join('')}
         ${mpos ? `<div class="it">${ico('flag')}<div class="nm">${esc(mpos)}</div></div>` : ''}</div>`
       : '<div class="empty">இன்னும் தெரிவு நடக்கவில்லை. தெரிவுப் போட்டிகளில் கலந்துகொள்ளுங்கள்!</div>'}
@@ -637,6 +827,7 @@ function pRules() {
 
 /* ---------- staff: dashboard ---------- */
 function pDash() {
+  setTimeout(() => { if (route() !== 'dash') return; app.insertAdjacentHTML('afterbegin', spSlider('dash', true)); spBindSliders(); $$('.spsl [data-spo]', app).forEach(e => spHit(e.dataset.spo, 'view')); }, 0);
   const st = Object.values(S.db.students), ints = Object.keys(S.db.interests).length;
   const cons = Object.values(S.db.priv).filter(p => p.consent).length;
   const ath = athletes(), withNo = ath.filter(s => s.comp_no).length;
@@ -646,7 +837,7 @@ function pDash() {
   const top = Object.entries(evInt).sort((a, b) => b[1] - a[1]).slice(0, 8); const mx = Math.max(1, ...top.map(x => x[1]));
   const dq = st.filter(s => ageOf(s).bad || !/^\d{5}$/.test(s.index_no));
   app.innerHTML = `<div class="h"><h2>Dashboard</h2>${LIVE ? '<button class="btn line sm" id="rf" type="button">↻ புதுப்பி</button>' : '<span class="tag warn">DEMO mode: data இந்த device-இல் மட்டும்</span>'}</div>
-  ${LIVE && !st.length ? `<div class="card" style="border:2px solid var(--bad);margin-bottom:12px"><b style="color:var(--bad)">மாணவர் பட்டியல் load ஆகவில்லை.</b><div class="small">Supabase-இல் students-seed.sql run செய்யப்பட்டதா என்றும், இந்த login (${esc(ROLE_TA[S.role])}) Authentication → Users-இல் சரியான email-உடன் உள்ளதா என்றும் சரிபார்க்கவும். பின் ↻ புதுப்பி அழுத்தவும்.</div></div>` : ''}
+  ${LIVE && !st.length ? `<div class="card" style="border:2px solid var(--bad);margin-bottom:12px"><b style="color:var(--bad)">மாணவர் பட்டியல் load ஆகவில்லை.</b>${S.loadErr ? `<div class="small" style="font-family:monospace;color:var(--bad)">பிழை: ${esc(S.loadErr)}</div>` : ''}<div class="small">Supabase-இல் students-seed.sql run செய்யப்பட்டதா என்றும், இந்த login (${esc(ROLE_TA[S.role])}) Authentication → Users-இல் சரியான email-உடன் உள்ளதா என்றும் சரிபார்க்கவும். பின் ↻ புதுப்பி அழுத்தவும்.</div></div>` : ''}
   <div class="grid g4">
     <div class="kpi"><span>Ruby Points</span><b>${t.all}</b></div>
     <div class="kpi alt"><span>மாணவர்கள்</span><b>${st.length}</b><span class="small muted">Boys ${st.filter(s => s.gender === 'B').length} · Girls ${st.filter(s => s.gender === 'G').length}</span></div>
@@ -665,7 +856,7 @@ function pDash() {
     </section>
   </div>`;
   $$('[data-ag]', app).forEach(a => a.addEventListener('click', e => { e.preventDefault(); S.sel = { ...S.sel, ag: a.dataset.ag, g: a.dataset.g, ev: evKey(a.dataset.ag, a.dataset.g, a.dataset.c) }; go('select'); }));
-  $('#rf')?.addEventListener('click', async () => { await liveLoad(); render(); toast('புதுப்பிக்கப்பட்டது'); });
+  $('#rf')?.addEventListener('click', async () => { try { await liveLoad(); } catch (e) { } render(); toast('புதுப்பிக்கப்பட்டது'); });
 }
 
 /* ---------- staff: students ---------- */
@@ -1144,11 +1335,13 @@ function printDoc(type, args) {
   if (type === 'march') { title = 'March Past'; const m = set('march'); const nm = ix => { const s = stu(ix); return s ? `<b>${esc(s.name)}</b><br><small>${esc(s.cls)}</small>` : '&nbsp;'; }; pages = [`<div class="page land">${ph('March Past Formation')}<p style="text-align:center">▲ FRONT ▲</p><table style="width:40%;margin:0 auto 14px"><tr><th>Leader</th></tr><tr><td style="text-align:center;height:16mm">${nm(m.lead)}</td></tr></table><table>${m.rows.map((r, i) => `<tr><th style="width:18mm">Row ${i + 1}</th>${r.map(ix => `<td style="text-align:center;height:18mm;width:11%">${nm(ix)}</td>`).join('')}</tr>`).join('')}</table><div class="sig"><div>March Past In-Charge</div><div>House Master / Mistress</div></div></div>`]; land = true; }
   if (type === 'results') { title = 'Results & Points'; const l = officialResults().sort((a, b) => String(a.ev).localeCompare(String(b.ev)) || a.place - b.place); let run = 0; const p = set('points'); const chunks = []; for (let i = 0; i < Math.max(1, l.length); i += 26) chunks.push(l.slice(i, i + 26));
     pages = chunks.map((ch, ci) => `<div class="page">${ph('Results & House Points')}<div style="margin-bottom:8px">Points per place – Individual: ${p.ind.join(' / ')} · Relay: ${p.relay.join(' / ')} · Team games: ${p.game.join(' / ')}</div><table><tr><th>No</th><th>Event</th><th>Ruby Athlete(s)</th><th>Place</th><th>Time / Distance</th><th>Points</th><th>Running Total</th></tr>${ch.map((r, i) => { run += pointsFor(r); return `<tr><td>${ci * 26 + i + 1}</td><td>${esc(evFull(r.ev))}</td><td>${esc(r.names)}</td><td>${r.place}</td><td>${esc(r.perf || '')}</td><td>${pointsFor(r)}</td><td><b>${run}</b></td></tr>`; }).join('') || '<tr><td colspan="7">—</td></tr>'}</table><div class="sig"><div>Results & Records In-Charge</div><div>House Master / Mistress</div></div></div>`); }
+  if (type === 'sponsor') { title = 'Sponsor Report'; pages = args.map(id => spReportPage(S.db.sponsors[id])); }
   if (!pages.length) return toast('அச்சிட எதுவும் இல்லை');
   $('#printTitle').textContent = title;
   $('#printNote').textContent = IN_FRAME ? 'Preview-இல் print வேலை செய்யாது; website-இல் வேலை செய்யும்' : 'Print → "Save as PDF" தெரிவு செய்தால் PDF கிடைக்கும்';
   let ps = $('#pageSize'); if (!ps) { ps = document.createElement('style'); ps.id = 'pageSize'; document.head.appendChild(ps); }
   ps.textContent = `@page{size:A4 ${land ? 'landscape' : 'portrait'};margin:0}`;
+  if (type !== 'sponsor') { const f = spFooter(); if (f) pages = pages.map(p => p.replace(/<\/div>\s*$/, f + '</div>').replace(/^<div class="page/, '<div class="page hasf')); }
   $('#printArea').innerHTML = pages.join('');
   $('#printWrap').classList.remove('hide');
 }
@@ -1160,7 +1353,7 @@ $('#loginBtn').addEventListener('click', async () => {
   if (isStaff()) {
     if (LIVE) await sb.auth.signOut();
     S.role = null; try { sessionStorage.removeItem('ruby_role'); } catch (e) { }
-    if (LIVE) S.db = { students: {}, priv: {}, interests: {}, trials: {}, entries: {}, squads: {}, results: {}, news: {}, settings: {}, log: [] };
+    if (LIVE) S.db = { students: {}, priv: {}, interests: {}, trials: {}, entries: {}, squads: {}, results: {}, news: {}, schedule: {}, sponsors: {}, settings: {}, log: [] };
     await loadBoard(); go('home'); return;
   }
   modal(`<h3>Staff Login</h3><p class="muted small" style="margin-top:0">${LIVE ? 'உங்கள் பதவியைத் தெரிவு செய்து password-ஐ இடவும்.' : 'DEMO mode: password தேவையில்லை. Supabase இணைத்த பின் password கேட்கப்படும்.'}</p>
@@ -1219,6 +1412,7 @@ function setupFx() {
   const reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
   let seen = false; try { seen = !!sessionStorage.getItem('ruby_intro'); } catch (e) { }
   if (reduce || seen) { splash.classList.add('gone'); return; }
+  try { const t = JSON.parse(localStorage.getItem('ruby_title') || 'null'); if (t && t.logo) $('#spSkip').insertAdjacentHTML('beforebegin', `<div class="sp-pw"><span>Powered by</span><img src="${esc(t.logo)}" alt=""><b>${esc(t.name)}</b></div>`); } catch (e) { }
   try { sessionStorage.setItem('ruby_intro', '1'); } catch (e) { }
   document.body.classList.add('intro');
   const W = innerWidth, H = innerHeight, els = $$('.fxi', fx);

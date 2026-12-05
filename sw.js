@@ -1,6 +1,6 @@
 // Ruby House app – lets the app be installed and open quickly.
 // Always tries the network first, so updates on GitHub show up straight away.
-const CACHE = 'ruby-house-v2';
+const CACHE = 'ruby-house-v3';
 const SHELL = ['./', './index.html', './app.js', './config.js', './logo.png', './manifest.json', './icon-192.png', './icon-512.png'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
